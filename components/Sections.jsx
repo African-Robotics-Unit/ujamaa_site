@@ -1,4 +1,18 @@
-// Team (host and affiliations), call to action and footer
+// Team (host, affiliations and publications), call to action and footer
+
+// One paper in the Team section's publication list: the title links to the paper's DOI and opens in a new tab, then
+// the authors, then the venue and year in mono.
+function Publication({ href, title, authors, venue }) {
+  return (
+    <li className="pub">
+      <a className="pub__title" href={href} target="_blank" rel="noopener noreferrer">
+        {title}{' '}<span className="affil__go" aria-hidden="true">↗</span>
+      </a>
+      <div className="pub__authors">{authors}</div>
+      <div className="pub__venue mono">{venue}</div>
+    </li>
+  );
+}
 
 function Team() {
   return (
@@ -22,6 +36,38 @@ function Team() {
             <div className="affil__sub mono">Food Security · member</div>
           </a>
         </div>
+
+        <div className="pubs reveal" id="publications">
+          <h3 className="pubs__head mono">Publications</h3>
+          {/* The team's published papers, newest first, with titles as published. The IEEE and Frontiers DOIs open the
+              publisher's page. SATNAC 2026 has no online proceedings, so the SATNAC paper links its arXiv DOI. */}
+          <ol className="pubs__list">
+            <Publication
+              href="https://doi.org/10.48550/arXiv.2612.11650"
+              title="From Words to Rows: Prompt-Conditioned Real-Time Semantic Mapping for Agricultural Robots"
+              authors="Travimadox Webb, Paul Amayo and Talifhani Nemaangani"
+              venue="Southern Africa Telecommunication Networks and Applications Conference (SATNAC) · 2026"
+            />
+            <Publication
+              href="https://doi.org/10.1109/ICRA57385.2026.11695996"
+              title="Language Enabled Hierarchical Scene Graphs For Precision Agriculture Autonomy"
+              authors="Adam Mukuddem, Adam Speed-Andrews and Paul Amayo"
+              venue="IEEE International Conference on Robotics and Automation (ICRA) · 2026"
+            />
+            <Publication
+              href="https://doi.org/10.3389/frobt.2026.1732004"
+              title="Osiris++: hierarchical representations for robotic-enabled precision agriculture"
+              authors="Adam Mukuddem, Adam Speed-Andrews, Thabisa Maweni, Imannuel Nanyaro, Ritvik Sojen, Venny Hsiao and Paul Amayo"
+              venue="Frontiers in Robotics and AI · 2026"
+            />
+            <Publication
+              href="https://doi.org/10.1109/ICRA57147.2024.10610723"
+              title="Osiris: Building Hierarchical Representations for Agricultural Environments"
+              authors="Adam Mukuddem and Paul Amayo"
+              venue="IEEE International Conference on Robotics and Automation (ICRA) · 2024"
+            />
+          </ol>
+        </div>
       </div>
     </section>
   );
@@ -37,7 +83,7 @@ function CTA() {
             3D farms and an assistant in eight languages.
           </h2>
           <p className="cta__body">
-            The live app holds the 3D farms, the plant registry, the plant histories and the assistant. The code for the survey-to-3D pipeline, the app and the language assistant will be released as open source with a quickstart guide, and this page will link it on release. Papers will be listed here as they are published.
+            The live app holds the 3D farms, the plant registry, the plant histories and the assistant. The code for the survey-to-3D pipeline, the app and the language assistant will be released as open source with a quickstart guide, and this page will link it on release.
           </p>
         </div>
         {/* The team's contact link goes in this row and in the footer's People column once the contact address is set. */}

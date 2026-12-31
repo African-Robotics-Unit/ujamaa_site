@@ -1086,6 +1086,50 @@ h1, h2, h3, h4, h5, p { margin: 0; }
   .affil { padding: 22px 24px; }
 }
 
+/* ==== Team: publications ====
+   A mono label over one bordered list of the papers, one row per paper: the title in the serif, the authors in body
+   text, the venue and year in mono. The title link stretches over its row, so the whole row opens the paper, and the
+   row takes the hover tint and title underline of the affiliation cards (.affil--link). */
+.pubs { margin-top: 56px; }
+.pubs__head { margin: 0 0 14px; color: var(--faint); font-weight: 400; }
+.pubs__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.pub { position: relative; padding: 24px 30px 22px; transition: background-color .2s ease; }
+.pub + .pub { border-top: 1px solid var(--line); }
+.pub__title {
+  display: block;
+  max-width: 34em;
+  font-family: var(--serif);
+  font-size: 24px;
+  line-height: 1.18;
+  letter-spacing: -0.005em;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+.pub__title::after { content: ""; position: absolute; inset: 0; }
+.pub__title:focus-visible { outline: none; }
+.pub__title:focus-visible::after { outline: 2px solid var(--gold); outline-offset: -2px; }
+.pub:hover, .pub:focus-within { background-color: rgba(255, 255, 255, 0.03); }
+.pub:hover .pub__title, .pub__title:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+.pub__authors { margin-top: 10px; font-size: 15px; line-height: 1.55; color: var(--body); text-wrap: pretty; }
+.pub__venue { margin-top: 8px; line-height: 1.5; color: var(--faint); }
+@media (max-width: 759px) {
+  .pubs { margin-top: 44px; }
+  .pub { padding: 20px 24px 18px; }
+  .pub__title { font-size: 21px; }
+  .pub__authors { font-size: 14px; }
+}
+
 /* ==== Call to action ==== */
 .cta { text-align: center; }
 .cta__body { max-width: 56ch; margin: 22px auto 0; font-size: 16px; line-height: 1.6; color: var(--body); }
