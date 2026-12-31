@@ -1,12 +1,6 @@
-// Team (a list of roles until names and portraits are added), call to action and footer
+// Team (host and affiliations), call to action and footer
 
 function Team() {
-  const members = [
-    { name: 'Principal Investigator', role: 'UCT African Robotics Unit' },
-    { name: 'Co-Investigator', role: 'Computer Science' },
-    { name: 'Field Lead', role: 'Agricultural Sciences' },
-    { name: 'Doctoral Researcher', role: 'Embodied AI' },
-  ];
   return (
     <section className="section" id="team" data-screen-label="09 Team">
       <div className="wrap">
@@ -14,18 +8,9 @@ function Team() {
           <div className="eyebrow">The team</div>
           <h2 className="title">Researchers and engineers at the African Robotics Unit.</h2>
           <p className="head__lede">
-            UJAMAA is hosted by the African Robotics Unit at the University of Cape Town. Names and portraits will be added when the project's public roster is final.
+            UJAMAA is hosted by the African Robotics Unit at the University of Cape Town.
           </p>
         </div>
-
-        <ul className="roster reveal">
-          {members.map((m) => (
-            <li key={m.name}>
-              <span className="roster__role">{m.name}</span>
-              <span className="roster__unit mono">{m.role}</span>
-            </li>
-          ))}
-        </ul>
 
         <div className="affil-row reveal">
           <div className="affil">
