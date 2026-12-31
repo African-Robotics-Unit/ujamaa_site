@@ -97,7 +97,7 @@ function Hero() {
 
       <div className="hero__meta reveal">
         <div className="mono">Host lab<span>UCT African Robotics Unit</span></div>
-        <div className="mono">Member of<span>AI Collaborative: Food Security</span></div>
+        <div className="mono">Member of<span><a href="https://www.aicfoodsecurity.org" target="_blank" rel="noopener noreferrer">AI Collaborative: Food Security</a></span></div>
         <div className="mono">Surveys<span>Smallholder plots in Kenya · Blueberry shade tunnels, Western Cape, South Africa · Citrus orchards, California, USA, recorded by UC Riverside (<a href="#data-credits">CitrusFarm dataset</a>) · Apple orchard row (<a href="#data-credits">Fuji-SfM dataset</a>)</span></div>
         <div className="mono">Status<span>Live app opening soon · code release to follow</span></div>
       </div>

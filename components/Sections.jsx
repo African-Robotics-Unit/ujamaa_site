@@ -17,10 +17,10 @@ function Team() {
             <div className="affil__name">UCT</div>
             <div className="affil__sub mono">University of Cape Town · host</div>
           </div>
-          <div className="affil">
-            <div className="affil__name">AI Collaborative</div>
+          <a className="affil affil--link" href="https://www.aicfoodsecurity.org" target="_blank" rel="noopener noreferrer">
+            <div className="affil__name">AI Collaborative <span className="affil__go" aria-hidden="true">↗</span></div>
             <div className="affil__sub mono">Food Security · member</div>
-          </div>
+          </a>
         </div>
       </div>
     </section>
