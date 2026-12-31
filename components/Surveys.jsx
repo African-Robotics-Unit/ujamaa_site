@@ -202,7 +202,7 @@ function PhoneSurveys() {
             <div className="eyebrow">Smallholder plots in Kenya</div>
             <h2 className="title">Phone surveys of smallholder plots.</h2>
             <p className="feature__lede">
-              The plots were surveyed on foot with a phone, and UJAMAA builds a 3D model of a plot from its phone video. Each card answers one of the questions below in a 3D model, with the rows along a drip line, the tower planters in a shade house, one tower planter or one plant highlighted. Drag the divider on a card to compare a frame of the phone video with the same view of the 3D model.
+              UJAMAA builds a 3D model of a plot from a phone video taken on a walk through it. The rows along a drip line, the tower planters in a shade house and single plants are highlighted in the model in answer to the questions below. Drag the divider on a card to compare a frame of the phone video with the same view of the 3D model.
             </p>
             <Questions qs={PHONE_QS} />
           </div>
@@ -240,7 +240,7 @@ function RobotSurveys() {
           <div className="eyebrow">Blueberry shade tunnels, Western Cape, South Africa</div>
           <h2 className="title">Robot surveys of blueberry shade tunnels.</h2>
           <p className="head__lede">
-            A ground robot with a camera and LiDAR surveyed the shade tunnels twice. The blueberry bushes grow in bags along the rows, the plant registry places each grow bag in its row, and most grow bags of the first survey were found again in the second. In the 3D model of the second survey, the row an answer concerns is highlighted.
+            A ground robot with a camera and LiDAR drives along the rows of the shade tunnels, where the blueberry bushes grow in bags. The grow bags are mapped in their rows and matched from one survey to the next. The plants in a field are counted from this map, and the row a question asks about is highlighted in the 3D model.
           </p>
           <Questions qs={ROBOT_QS} />
         </div>
@@ -249,8 +249,8 @@ function RobotSurveys() {
       <div className="bleed">
         <div className="bb-grid reveal">
           <div className="panel">
-            <img src="assets/blueberry-row-lit.jpg" alt="Render of the 3D model of the second survey, with the grow bags of one row highlighted in blue" loading="lazy" />
-            <PanelTag tag="Second survey · one row highlighted" />
+            <img src="assets/blueberry-row-lit.jpg" alt="Render of the 3D model of a blueberry shade tunnel, with the grow bags of one row highlighted in blue" loading="lazy" />
+            <PanelTag tag="3D model · one row highlighted" />
           </div>
           <div className="panel">
             <img src="assets/blueberry-tunnel.jpg" alt="Render of the 3D model of a blueberry shade tunnel, looking down the lane between two rows of grow bags" loading="lazy" />

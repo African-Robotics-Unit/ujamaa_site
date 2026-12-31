@@ -180,26 +180,6 @@ h1, h2, h3, h4, h5, p { margin: 0; }
 .btn--sm { height: 36px; gap: 20px; font-size: 13px; padding-left: 14px; }
 .btn--sm .btn__sq { width: 26px; height: 26px; }
 
-/* ==== Status dot ==== */
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--sans);
-  font-size: 13px;
-  line-height: 1;
-  white-space: nowrap;
-}
-.status::before {
-  content: "";
-  width: 7px; height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
-}
-.status--live { color: var(--live); }
-.status--design { color: var(--gold); }
-
 /* ==== Cards ==== */
 .card {
   background: var(--raised);
@@ -1128,6 +1108,93 @@ h1, h2, h3, h4, h5, p { margin: 0; }
   .pub { padding: 20px 24px 18px; }
   .pub__title { font-size: 21px; }
   .pub__authors { font-size: 14px; }
+}
+
+/* ==== Team: talks ====
+   The mono label and the bordered card of the publications. Before the press the card holds a play control drawn in
+   CSS (a ring around a gold triangle), the title in the serif, the speaker in body text and a mono meta line. The
+   title button stretches over the card, so a press anywhere on the card starts the talk, and the meta line's YouTube
+   link sits above that layer. After the press a 16:9 player fills the top of the card. */
+.talks { margin-top: 48px; }
+.talk {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  transition: background-color .2s ease;
+}
+.talk__frame { position: relative; aspect-ratio: 16 / 9; background: #000; border-bottom: 1px solid var(--line); }
+.talk__frame iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
+.talk__row { display: flex; align-items: center; gap: 24px; padding: 24px 30px 22px; }
+.talk__icon {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  transition: border-color .2s ease;
+}
+.talk__icon::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-style: solid;
+  border-width: 8px 0 8px 13px;
+  border-color: transparent transparent transparent var(--gold);
+  transform: translate(-36%, -50%);
+}
+.talk__text { min-width: 0; }
+.talk__title {
+  display: block;
+  max-width: 34em;
+  font-family: var(--serif);
+  font-size: 24px;
+  line-height: 1.18;
+  letter-spacing: -0.005em;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+.talk__play {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+.talk__play::after { content: ""; position: absolute; inset: 0; }
+.talk__play:focus-visible { outline: none; }
+.talk__play:focus-visible::after { outline: 2px solid var(--gold); outline-offset: -2px; border-radius: 6px; }
+.talk:not(.is-playing):hover, .talk:not(.is-playing):focus-within { background-color: rgba(255, 255, 255, 0.03); }
+.talk:hover .talk__play, .talk__play:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+.talk:hover .talk__icon, .talk:focus-within .talk__icon { border-color: var(--gold); }
+.talk__speaker { margin-top: 10px; font-size: 15px; line-height: 1.55; color: var(--body); }
+.talk__meta { margin-top: 8px; line-height: 1.5; color: var(--faint); }
+.talk__meta a {
+  position: relative;
+  z-index: 1;
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: rgba(243, 241, 234, 0.4);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  transition: color 160ms var(--ease);
+}
+.talk__meta a:hover { color: var(--gold); }
+@media (max-width: 759px) {
+  .talks { margin-top: 40px; }
+  .talk__row { align-items: flex-start; gap: 16px; padding: 20px 24px 18px; }
+  .talk__icon { width: 44px; height: 44px; }
+  .talk__icon::before { border-width: 7px 0 7px 11px; }
+  .talk__title { font-size: 21px; }
+  .talk__speaker { font-size: 14px; }
 }
 
 /* ==== Call to action ==== */

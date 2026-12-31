@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#0a0a09" />
 <title>UJAMAA: Unified Joint Agricultural Modelling with Artificial intelligence Agents</title>
-<meta name="claude:search" content="A dark research landing page for UJAMAA, a University of Cape Town programme that builds interactive 3D models of farms from phone and ground-robot surveys. The page opens with a rotating point view of a citrus orchard model. Visitors watch looping videos of the 3D models, drag a divider to compare phone video frames with the same views of a 3D model, and step through orchard frames with questions answered in the model. It has the look of a world-model lab site: a near-black framed column, light serif headings, hairline media panels and a gold accent." />
+<meta name="claude:search" content="A dark research landing page for UJAMAA, a University of Cape Town programme that builds interactive 3D models of farms from phone and ground-robot surveys. The page opens with a rotating view of the 3D model of a citrus orchard, drawn as soft coloured ellipses, which flies into a video of the model along one lane. Visitors watch looping videos of the 3D models, drag a divider to compare phone video frames with the same views of a 3D model, and step through orchard frames with questions answered in the model. It has the look of a world-model lab site: a near-black framed column, light serif headings, hairline media panels and a gold accent." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 15' fill='%23feb24f'%3E%3Ccircle cx='2.5' cy='2.5' r='1.6'/%3E%3Ccircle cx='7.5' cy='2.5' r='1.6'/%3E%3Ccircle cx='12.5' cy='2.5' r='1.6'/%3E%3Ccircle cx='2.5' cy='7.5' r='1.6'/%3E%3Ccircle cx='7.5' cy='7.5' r='1.6'/%3E%3Ccircle cx='12.5' cy='7.5' r='1.6'/%3E%3Ccircle cx='2.5' cy='12.5' r='1.6'/%3E%3Ccircle cx='7.5' cy='12.5' r='1.6'/%3E%3Ccircle cx='12.5' cy='12.5' r='1.6'/%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,6 +14,42 @@
 <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<style>
+/* Live app note: the message the script at the end of the body shows beside a live app link when the live app check
+   fails. It is fixed to the viewport, so the page layout stays put; the script sets top and left from the link. */
+.live-note {
+  position: fixed;
+  top: 0; left: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 9px 12px;
+  background: rgba(10, 10, 9, 0.94);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease);
+}
+.live-note::before {
+  content: "";
+  flex: none;
+  width: 6px; height: 6px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 3px rgba(254, 178, 79, 0.22);
+}
+.live-note.is-on { opacity: 1; pointer-events: auto; }
+</style>
 </head>
 <body>
 <div id="root"></div>
@@ -62,6 +98,117 @@ function App() {
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+
+<script>
+/* Live app check. On load the page fetches https://live.ujamaa.ai/up, an open route that answers 200 with a CORS
+   header while the live app runs (5 s timeout). A click on a link to https://live.ujamaa.ai goes through when the
+   last check answered 200. Any other click on such a link waits for a fresh check (4 s): a 200 opens the link, and a
+   failure shows the note beside the link for 8 s or until the next click elsewhere. Middle and modifier clicks follow
+   the same rule and open a new tab. On 127.0.0.1 and localhost, ?live_up_url=<url> sets the check URL for testing. */
+(function () {
+  if (!window.fetch) return;
+  var LIVE = 'https://live.ujamaa.ai/';
+  var MESSAGE = 'We are upgrading the servers. The live app will be up shortly.';
+  var upUrl = 'https://live.ujamaa.ai/up';
+  if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+    var testUrl = new URLSearchParams(location.search).get('live_up_url');
+    if (testUrl) upUrl = testUrl;
+  }
+
+  var lastUp = null;   // the answer of the latest check started: true, false, or null while the first one runs
+  var started = 0;     // count of checks started; only the latest one sets lastUp
+  var pending = null;  // the click check in flight
+  var wanted = null;   // the latest live link click waiting on that check
+
+  function check(ms) {
+    var n = ++started;
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : 0;
+    var opts = { cache: 'no-store', credentials: 'omit', mode: 'cors' };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(upUrl, opts)
+      .then(function (r) { return r.ok; }, function () { return false; })
+      .then(function (up) {
+        clearTimeout(timer);
+        if (n === started) lastUp = up;
+        return up;
+      });
+  }
+
+  var note = document.createElement('div');
+  note.className = 'live-note';
+  note.setAttribute('role', 'status');
+  note.setAttribute('aria-live', 'polite');
+  document.body.appendChild(note);
+  var anchor = null, hideTimer = 0, clearTimer = 0, raf = 0;
+
+  // below the link, or above it when the viewport ends first; centred on the link and kept 12 px inside the viewport
+  function place() {
+    if (!anchor) return;
+    var r = anchor.getBoundingClientRect();
+    var vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    var w = note.offsetWidth, h = note.offsetHeight, gap = 8, m = 12;
+    var top = r.bottom + gap;
+    if (top + h > vh - m && r.top - gap - h >= m) top = r.top - gap - h;
+    var left = Math.max(m, Math.min(r.left + r.width / 2 - w / 2, vw - w - m));
+    note.style.top = Math.round(top) + 'px';
+    note.style.left = Math.round(left) + 'px';
+  }
+  function queuePlace() {
+    if (anchor && !raf) raf = requestAnimationFrame(function () { raf = 0; place(); });
+  }
+  function show(link) {
+    clearTimeout(clearTimer);
+    clearTimeout(hideTimer);
+    anchor = link;
+    note.textContent = MESSAGE;
+    note.classList.add('is-on');
+    place();
+    hideTimer = setTimeout(hide, 8000);
+  }
+  function hide() {
+    clearTimeout(hideTimer);
+    if (!anchor) return;
+    anchor = null;
+    note.classList.remove('is-on');
+    // the text goes after the fade, so a later note is announced again
+    clearTimer = setTimeout(function () { if (!anchor) note.textContent = ''; }, 200);
+  }
+
+  function onClick(e) {
+    if (e.type === 'auxclick' && e.button !== 1) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || a.href.indexOf(LIVE) !== 0) { hide(); return; }
+    if (lastUp === true) { hide(); return; }
+    e.preventDefault();
+    wanted = {
+      link: a,
+      href: a.href,
+      newTab: e.button === 1 || e.metaKey || e.ctrlKey || e.shiftKey || a.target === '_blank'
+    };
+    if (pending) return;
+    // After a failed check the note shows at once; otherwise it shows if the fresh check takes longer than 0.7 s.
+    // A 200 hides the note and opens the link.
+    var early = lastUp === false ? (show(a), 0) : setTimeout(function () { show(a); }, 700);
+    pending = check(4000).then(function (up) {
+      clearTimeout(early);
+      var w = wanted;
+      pending = null;
+      wanted = null;
+      if (!up) { show(w.link); return; }
+      hide();
+      if (w.newTab) window.open(w.href, '_blank', 'noopener');
+      else location.assign(w.href);
+    });
+  }
+
+  document.addEventListener('click', onClick, true);
+  document.addEventListener('auxclick', onClick, true);
+  window.addEventListener('scroll', queuePlace, { passive: true });
+  window.addEventListener('resize', queuePlace);
+  check(5000);
+})();
 </script>
 </body>
 </html>

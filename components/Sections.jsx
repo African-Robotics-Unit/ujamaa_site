@@ -1,4 +1,4 @@
-// Team (host, affiliations and publications), call to action and footer
+// Team (host, affiliations, publications and talks), call to action and footer
 
 // One paper in the Team section's publication list: the title links to the paper's DOI and opens in a new tab, then
 // the authors, then the venue and year in mono.
@@ -11,6 +11,52 @@ function Publication({ href, title, authors, venue }) {
       <div className="pub__authors">{authors}</div>
       <div className="pub__venue mono">{venue}</div>
     </li>
+  );
+}
+
+// One talk in the Team section: a card with a play control, the title, the speaker and a mono meta line. The page
+// loads nothing from YouTube until the visitor presses the card. The press swaps in a 16:9 player from
+// youtube-nocookie.com that starts playing and takes the keyboard focus. The "Watch on YouTube" link in the meta line
+// opens the video on YouTube in a new tab.
+function Talk({ video, title, speaker, meta }) {
+  const [playing, setPlaying] = React.useState(false);
+  const frameRef = React.useRef(null);
+  React.useEffect(() => { if (playing && frameRef.current) frameRef.current.focus(); }, [playing]);
+  return (
+    <div className={'talk' + (playing ? ' is-playing' : '')}>
+      {playing && (
+        <div className="talk__frame">
+          <iframe
+            ref={frameRef}
+            src={`https://www.youtube-nocookie.com/embed/${video}?autoplay=1&rel=0`}
+            title={title}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+      )}
+      <div className="talk__row">
+        {!playing && <span className="talk__icon" aria-hidden="true"></span>}
+        <div className="talk__text">
+          {playing ? (
+            <span className="talk__title">{title}</span>
+          ) : (
+            <button type="button" className="talk__title talk__play" aria-label={`Play the talk: ${title}`}
+              onClick={() => setPlaying(true)}>
+              {title}
+            </button>
+          )}
+          <div className="talk__speaker">{speaker}</div>
+          <div className="talk__meta mono">
+            {meta}{' · '}
+            <a href={`https://www.youtube.com/watch?v=${video}`} target="_blank" rel="noopener noreferrer">
+              Watch on YouTube{' '}<span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -68,6 +114,18 @@ function Team() {
             />
           </ol>
         </div>
+
+        <div className="talks reveal" id="talks">
+          <h3 className="pubs__head mono">Talks</h3>
+          {/* Title as published on YouTube by EBE University of Cape Town (the Faculty of Engineering and the Built
+              Environment). The talk runs 5 min 20 s. */}
+          <Talk
+            video="NUY7yBSpHu8"
+            title="How can robotics accelerate African agricultural autonomy"
+            speaker="Paul Amayo"
+            meta="EBE Talks · University of Cape Town · 5 min"
+          />
+        </div>
       </div>
     </section>
   );
@@ -83,7 +141,7 @@ function CTA() {
             3D farms and an assistant in eight languages.
           </h2>
           <p className="cta__body">
-            The live app holds the 3D farms, the plant registry, the plant histories and the assistant. The code for the survey-to-3D pipeline, the app and the language assistant will be released as open source with a quickstart guide, and this page will link it on release.
+            Open the live app to walk through the 3D farms and ask about them in any of the eight languages. The code that builds the 3D models, the app and the language assistant will be released as open source.
           </p>
         </div>
         {/* The team's contact link goes in this row and in the footer's People column once the contact address is set. */}

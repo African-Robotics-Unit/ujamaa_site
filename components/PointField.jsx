@@ -1,13 +1,17 @@
-// Hero point diagram and fly-through: points of the 3D model of a citrus orchard in California (CitrusFarm dataset,
-// UC Riverside), drawn with canvas 2D through one pinhole camera. The loop:
-//   orbit      5 s       the camera circles the orchard at 6 degrees per second; one tree is drawn in gold and the
-//                        rest of its row brighter than the other rows, with mono tags TREE and ROW on leader marks
+// Hero fly-through of the 3D model of a citrus orchard in California (CitrusFarm dataset, UC Riverside), drawn through
+// one pinhole camera. The model is made of soft, coloured, oriented ellipsoids, and the page draws each of them as the
+// ellipse it projects to on a WebGL2 canvas (the drawing section below). The loop:
+//   orbit      5 s       the camera circles the orchard at 6 degrees per second; one tree is tinted gold and the rest
+//                        of its row brighter than the other rows, with mono tags TREE and ROW on leader marks. The
+//                        orbit opens on the points of the model drawn as dots, and from 0.8 s the model's ellipses
+//                        build up on top of the dots from coarse to fine (the build-up section below)
 //   fly-in     3 s       the camera flies down a smooth path into the lane and ends at the pose of the first trained
 //                        camera of the run; on the way it looks at a point that slides from the orbit look point to
-//                        8 units ahead of that camera, and over the last 0.6 s it turns onto that camera's rotation
-//   render    19.875 s   the points cross-fade in 0.8 s into assets/citrus-fly.mp4, which starts at its first frame and
-//                        plays to its end; while the points show they follow the pose of the run frame on screen
-//     run     15.75 s    the model seen from the robot's path. The video holds three trained views for 3.5 s each. At
+//                        8 units ahead of that camera, and over the last 0.6 s it turns onto that camera's rotation.
+//                        The build-up completes 0.5 s into the fly-in
+//   render    26.125 s   the model cross-fades in 0.8 s into assets/citrus-fly.mp4, which starts at its first frame and
+//                        plays to its end; while the model shows it follows the pose of the run frame on screen
+//     run     22 s       the model seen from the robot's path. The video holds three trained views for 3.5 s each. At
 //                        each hold a question card asks for a tree or a row, the view cross-fades to the same view
 //                        with the answer highlighted, and the card adds the answer label (PF_QUESTIONS)
 //     tail     4.125 s   the video stays at the last trained view of the run, and a vertical line wipes from left to
@@ -15,26 +19,83 @@
 //                        rests 1 s in the middle and leaves at the right edge (PF_TAIL). Two mono chips name the two
 //                        sides, PHOTOGRAPH at the bottom left and 3D MODEL at the bottom right, and each one shows
 //                        only while the line is clear of it
-//   back       0.8 s     the points cross-fade back in over the photograph, at the pose of the same camera
+//   back       0.8 s     the model cross-fades back in over the photograph, at the pose of the same camera
 //   fly-out    4.5 s     the camera backs up the lane, rises and swings out to the orbit, its look point sliding back
-//                        to the orbit look point
-// One loop lasts 33.175 s, and every loop sweeps the same 30-degree orbit arc on the side of the orchard where the run
+//                        to the orbit look point. From 0.4 s the build-up runs in reverse, finest elements first, and
+//                        the dots return, so the loop ends on the dots at the orbit pose where it starts
+// One loop lasts 39.425 s, and every loop sweeps the same 30-degree orbit arc on the side of the orchard where the run
 // starts. If the video cannot play when a fly-in is due, the orbit carries on and the fly-in is tried again every
 // PF_WAIT s, from the orbit pose of that moment.
 // Each view of the model in the video is a render at a trained camera, and the tail ends on the photograph that the
 // last of those cameras took. The video loads 0.5 s into the first orbit. The loop pauses off screen and in a hidden
-// tab. Under 760 px it draws 15,000 points at 24 fps. Under reduced motion it draws one still frame of the orbit, the
-// video stays unloaded and no card or chip shows. If the points file fails twice, or has not arrived after 8 s, the
-// box shows the first frame of the run (assets/citrus-fly-first.jpg, class pf--still).
-// Debug hook: ?pf_t=<seconds> freezes the loop at that time, with the video seeked to the same moment and the card and
-// chips in their state at that moment; it works with headless Chrome --virtual-time-budget screenshots and with servers
-// that lack Range requests. The box carries data-pf-phase, data-pf-frame (run frame), data-pf-card, data-pf-tail (tail
-// phase and line column) and data-pf-chips for checks.
+// tab, and runs at 24 fps under 760 px and 30 fps above.
+//
+// Drawing. assets/citrus_a_model.bin holds 300,000 elements of the model, 32 bytes each, in an order that serves the
+// phone budget and the progressive download: its first 100,000 elements fill the views at the first and last run
+// cameras. Each element is a normal density in 3D with its own colour and opacity. The ellipses go on a WebGL2 canvas
+// above the 2D canvas (pfGaussInit below): the vertex shader projects each element's 3D covariance through the page
+// camera to a 2D covariance in device pixels and covers 3 sigma of it with a quad, the fragment shader writes the
+// element's colour with alpha a exp(-0.5 d^T S^-1 d), and the quads blend back to front in an order that a worker sorts
+// by view depth each time the camera has moved 0.05 units or turned 0.4 degrees. The page first fetches the first
+// 100,000 elements at every width (PF_SMALL_G, one Range request for the first 3.2 MB). Under 760 px it draws them on a
+// canvas at up to 1.5 device px per CSS px. Above 760 px it draws at up to 2, starts on the first 100,000, then fetches
+// the rest of the file (a Range request from byte 3,200,000) and on its arrival builds the drawing object again on the
+// joined 300,000, with the membership bits computed again. A server that answers the first request with the whole file
+// (status 200) gives all 300,000 at once, and a 200 answer to the second request is used as the whole file. The far
+// fade, the near fade (PF_NEAR to PF_NEAR_FULL) and the PF_Z_MAX cut apply to the ellipses as they apply to the points,
+// and the orbit dims the far side of the orchard by up to PF_G_DEPTH. The gold tree and its row come from the points
+// file (pfAnalyse), and each element takes the membership of its centre by the same rule (pfMember): in the orbit the
+// tree's elements mix toward gold and its row's elements are brightened by PF_G_ROW, the other rows take alpha 0.72,
+// and the tint goes as the camera reaches the lane. At the end of the fly-in the camera and the lens equal the first
+// run camera and the video lens, the tint and the depth dimming are gone and the far fade (radii 16 and 30 around a
+// point 8 units ahead) keeps the lane and its two rows in view, so the ellipses meet the first video frame. The
+// row-axis dots are elements of the drawn set too, at the front of it (scale PF_AXIS_S, warm white, membership bit 8,
+// alpha times the axis multiplier, outside the build-up), so the depth sort hides them behind the canopies; they sort
+// as if they sat PF_AXIS_BIAS * min(1, d / 40) units nearer the camera at view depth d (pfgSort), which keeps the
+// ground elements around them from covering them and leaves the canopies in front covering them. The 2D
+// canvas under the ellipses carries the dots of the points file; the tags, the card and the chips are DOM elements.
+//
+// Build-up. On load each element of the model takes a rank from 0 to 1 in order of its footprint (largest scale times
+// the middle scale, descending; ties by opacity), which the shader reads from a rank texture; the file order plays no
+// part in it. The build state U rises from 0 to 1 over orbit time PF_B_ON to PF_B_FULL (counted on through the fly-in),
+// stays 1 through the render leg and falls from 1 to 0 over fly-out time PF_B_OFF0 to PF_B_OFF1. The share of elements
+// shown follows U^PF_B_POW: an element of rank r is due at U = r^(1 / PF_B_POW) (scaled so the last element finishes as
+// U reaches 1), and over the next PF_B_EL s of the build it fades in and grows from 30 % to full size, both by the
+// smooth step; in the reverse it fades and shrinks over the same span of U. The dots of the points file fade by the
+// smooth step of U, so they are gone when the detail is complete. The gold tree and its row keep their tint as their
+// elements appear. Final values, set by eye at 1440 and 390 px: PF_B_ON 0.8 s, PF_B_FULL 5.5 s, PF_B_OFF0 0.4 s,
+// PF_B_OFF1 4.5 s, PF_B_EL 0.25 s, PF_B_POW 1.5. The orbit then shows the dots alone to 0.8 s, the largest soft
+// elements from 1 s, the trees, rows and lanes as coarse shapes at 2 s (U 0.26, 13 % of the elements), most of the
+// model at 3 s (U 0.47, 32 %) and the finest elements filling in until 5.5 s, 0.5 s into the fly-in. The fly-out keeps
+// the full model for its first 0.4 s, thins from the finest elements on the way up and ends on the dots at the orbit
+// pose, which the next loop opens on. Elements that arrive after their turn fade in over PF_G_IN s from their arrival,
+// for the first request and the second alike, and elements not yet due stay hidden until their turn. While the build
+// shows part of the model, the elements of the second request take their place among the first request's elements by
+// footprint and the first request's ranks stay as they are; the ranks over the joined set replace them at the next
+// moment the build shows all of the model or none of it, so the switch changes nothing on screen. Phones build over
+// their first 100,000 elements on the same clock.
+//
+// Fallbacks. The points file (360 kB) arrives first and the loop starts with the points drawn as dots on the 2D canvas:
+// warm white by alpha level, the gold tree, its row brighter, under 760 px the first 15,000 points, and the row-axis
+// dots. The page starts a throwaway WebGL2 context before it asks for the ellipse file, and keeps the dots for the page
+// view, with the file never fetched, when that context fails. The dots also stay for the page view when the shaders
+// fail, when the first request for the ellipse file fails twice or has not arrived 8 s after the page asked for it
+// (PF_G_WAIT; the second request has no time limit and a failed one leaves the first 100,000 in use), and under reduced
+// motion; while a WebGL context is lost the dots and the 2D row-axis dots come back. Under reduced motion the page
+// draws one still frame of the orbit as dots, the video and the ellipse file stay unloaded and no card or chip shows.
+// If the points file fails twice, or has not arrived after 8 s, the box shows the first frame of the run
+// (assets/citrus-fly-first.jpg, class pf--still).
+// Debug hook: ?pf_t=<seconds> freezes the loop at that time, with the video seeked to the same moment, the card and
+// chips in their state at that moment and the build-up at its state of that moment; it waits for the ellipse file with
+// no time limit, draws the frame again when each request arrives and uses the ranks over the whole set. It works with
+// headless Chrome --virtual-time-budget screenshots and with servers that lack Range requests. The box carries
+// data-pf-phase, data-pf-frame (run frame), data-pf-card, data-pf-tail (tail phase and line column), data-pf-chips,
+// data-pf-draw (ellipses and their count, or points) and data-pf-build (the build state U) for checks.
 //
 // assets/citrus_a_points.bin: one JSON header line (n, scale, axes "x across rows, y along rows, z up"), then
 // n x 3 int16 xyz (value / 32767 x scale, z >= 0), then n x 3 uint8 rgb. The ground points gather in lanes between the
 // tree columns, and the lanes run along y. The file is centred on the trained area of the model, in a right-handed
-// frame (det +1) shared with the cameras below.
+// frame (det +1) shared with the cameras below and with the ellipse file.
 
 const PF_SMALL_W = 760;
 const PF_SMALL_N = 15000;
@@ -54,19 +115,33 @@ const PF_NEAR_FULL = 1.6;
 const PF_Z_MAX = 4.5;                // two thin columns of points up to 12.5 high at the west edge stay out of the drawing
 const PF_TAG_GAP = 80, PF_TAG_GAP_ON = 96;   // px: the ROW tag hides when its anchor comes this near the TREE anchor
 const PF_VIDEO = 'assets/citrus-fly.mp4';
+const PF_GAUSS = 'assets/citrus_a_model.bin';   // the ellipse file (the drawing section of the header)
+const PF_SMALL_G = 100000;           // the first request asks for the first 100,000 ellipses; phones keep them
+const PF_G_WAIT = 8;                 // seconds the page waits for the first request before it keeps the dots
+const PF_G_IN = 0.6;                 // seconds over which elements that arrive after their turn fade in
+const PF_B_ON = 0.8, PF_B_FULL = 5.5;     // orbit seconds (counted on through the fly-in) of the build-up
+const PF_B_OFF0 = 0.4, PF_B_OFF1 = 4.5;   // fly-out seconds of the reverse build-up
+const PF_B_EL = 0.25;                // seconds over which each element fades in and grows from 30 % to full size
+const PF_B_POW = 1.5;                // the share of elements shown at build state U is U^PF_B_POW
+const PF_AXIS_S = 0.03;              // scale of the row-axis elements in model units
+const PF_AXIS_BIAS = 1;              // row-axis sort bias: full from depth 40 on, times d / 40 nearer (pfgSort)
+const PF_G_DEPTH = 0.35;             // the orbit dims the far side of the orchard by up to this share of ellipse alpha
+const PF_G_ROW = 1.2;                // the orbit brightens the colour of the gold tree's row by this factor
+const PF_TREE_R = 2.5;               // the gold tree: points and ellipses within this ground distance of its centre
+const PF_ROW_HALF = 2.6;             // its row: canopy within this distance across the rows (x) of the tree centre
 
 // The run: renders of the model at trained views along the lane between the tree rows at x = 6.1 and x = 12.6,
 // in assets/citrus-fly.mp4 (1280 x 720, 24 fps; PF_VSEG and PF_TAIL below map each video frame to its run frame) and
 // assets/citrus-fly-first.jpg (run frame 0). Each frame is [Cx, Cy, Cz, qw, qx, qy, qz]: the camera centre in the frame
 // of citrus_a_points.bin and the unit quaternion of the rotation whose columns are the camera +x (right), +y (down) and
 // +z (forward) axes in that frame, written from the camera record beside the assets (largest rotation error after
-// rounding 0.0008 degrees). Intrinsics are in video pixels: u = fx X / Z + cx, v = fy Y / Z + cy. rate is the robot's
+// rounding 0.0009 degrees). Intrinsics are in video pixels: u = fx X / Z + cx, v = fy Y / Z + cy. rate is the robot's
 // pace in run frames per second, which the video keeps outside the holds.
 const PF_RUN = {
   w: 1280, h: 720, fx: 529.4047, fy: 529.6521, cx: 647.1984, cy: 354.6428, rate: 8,
   frames: [
     [8.885, 12.771, 0.362, 0.09150, -0.09610, 0.68790, -0.71357],
-    [8.955, 12.509, 0.344, 0.08721, -0.10364, 0.70720, -0.69392],
+    [8.955, 12.509, 0.344, 0.08721, -0.10365, 0.70720, -0.69392],
     [9.014, 12.271, 0.348, 0.07888, -0.09831, 0.69397, -0.70889],
     [9.063, 12.016, 0.344, 0.06771, -0.08442, 0.69891, -0.70698],
     [9.137, 11.514, 0.347, 0.04448, -0.06009, 0.69500, -0.71511],
@@ -88,8 +163,8 @@ const PF_RUN = {
     [9.220, 6.212, 0.273, -0.04703, 0.02415, 0.70728, -0.70495],
     [9.196, 5.966, 0.272, -0.04872, 0.02114, 0.70047, -0.71171],
     [9.168, 5.721, 0.274, -0.04429, 0.02214, 0.69863, -0.71377],
-    [9.138, 5.475, 0.276, -0.04471, 0.02481, 0.69861, -0.71367],
-    [9.110, 5.222, 0.276, -0.04573, 0.02365, 0.69980, -0.71248],
+    [9.138, 5.475, 0.275, -0.04471, 0.02481, 0.69861, -0.71367],
+    [9.110, 5.222, 0.276, -0.04574, 0.02365, 0.69980, -0.71248],
     [9.079, 4.976, 0.279, -0.04612, 0.02488, 0.69690, -0.71525],
     [9.052, 4.714, 0.268, -0.04401, 0.02486, 0.71164, -0.70072],
     [9.025, 4.467, 0.272, -0.04696, 0.02430, 0.70251, -0.70971],
@@ -107,9 +182,59 @@ const PF_RUN = {
     [8.569, 0.480, 0.267, -0.03255, 0.03012, 0.69941, -0.71335],
     [8.549, 0.224, 0.259, -0.02194, 0.02180, 0.71358, -0.69989],
     [8.538, -0.012, 0.263, -0.01627, 0.01547, 0.69815, -0.71560],
-    [8.522, -0.270, 0.262, -0.01792, 0.01529, 0.70125, -0.71252],
+    [8.522, -0.270, 0.262, -0.01792, 0.01529, 0.70126, -0.71252],
     [8.510, -0.517, 0.261, -0.01357, 0.01131, 0.70608, -0.70791],
-    [8.514, -0.748, 0.263, 0.00109, -0.00354, 0.69663, -0.71743],
+    [8.514, -0.748, 0.263, 0.00109, -0.00354, 0.69663, -0.71742],
+    [8.546, -1.227, 0.264, 0.04094, -0.03461, 0.69718, -0.71488],
+    [8.579, -1.474, 0.270, 0.05588, -0.04730, 0.69568, -0.71461],
+    [8.617, -1.719, 0.261, 0.06404, -0.05267, 0.70101, -0.70832],
+    [8.655, -1.979, 0.264, 0.05058, -0.05540, 0.70765, -0.70257],
+    [8.675, -2.212, 0.266, 0.03577, -0.04359, 0.69030, -0.72132],
+    [8.701, -2.480, 0.254, 0.02603, -0.03846, 0.71249, -0.70014],
+    [8.776, -2.894, 0.308, 0.03662, -0.02887, 0.70264, -0.71002],
+    [8.794, -3.152, 0.312, 0.02925, -0.02524, 0.70325, -0.70989],
+    [8.801, -3.409, 0.308, 0.01609, -0.01413, 0.70222, -0.71164],
+    [8.807, -3.660, 0.307, 0.01301, -0.01032, 0.70684, -0.70718],
+    [8.814, -3.892, 0.311, 0.01370, -0.01197, 0.69690, -0.71694],
+    [8.821, -4.157, 0.303, 0.01277, -0.01263, 0.70777, -0.70622],
+    [8.825, -4.401, 0.307, 0.01253, -0.01059, 0.69920, -0.71473],
+    [8.830, -4.658, 0.300, 0.01401, -0.01034, 0.70967, -0.70432],
+    [8.837, -4.901, 0.303, 0.01249, -0.01073, 0.69872, -0.71521],
+    [8.853, -5.408, 0.301, 0.01332, -0.01455, 0.70158, -0.71232],
+    [8.859, -5.661, 0.294, 0.01337, -0.01412, 0.70348, -0.71045],
+    [8.865, -5.914, 0.298, 0.01368, -0.01430, 0.70349, -0.71043],
+    [8.869, -6.168, 0.293, 0.01482, -0.01241, 0.70418, -0.70976],
+    [8.876, -6.420, 0.293, 0.01566, -0.01126, 0.70362, -0.71032],
+    [8.882, -6.677, 0.288, 0.01551, -0.01069, 0.70486, -0.70910],
+    [8.890, -6.932, 0.283, 0.01351, -0.01226, 0.70651, -0.70747],
+    [8.896, -7.185, 0.282, 0.01389, -0.01227, 0.70634, -0.70763],
+    [8.906, -7.438, 0.274, 0.01378, -0.01427, 0.70950, -0.70443],
+    [8.921, -7.946, 0.265, 0.01122, -0.01539, 0.70937, -0.70458],
+    [8.926, -8.193, 0.269, 0.01464, -0.01404, 0.70229, -0.71160],
+    [8.932, -8.451, 0.263, 0.01325, -0.01277, 0.70476, -0.70921],
+    [8.937, -8.699, 0.267, 0.00861, -0.00965, 0.70008, -0.71395],
+    [8.931, -8.965, 0.261, 0.00410, 0.00035, 0.70837, -0.70583],
+    [8.924, -9.214, 0.260, 0.00056, 0.00620, 0.70394, -0.71023],
+    [8.916, -9.468, 0.261, -0.00030, 0.00881, 0.70142, -0.71270],
+    [8.908, -9.722, 0.259, 0.00255, 0.00893, 0.70207, -0.71205],
+    [8.902, -9.973, 0.264, 0.00449, 0.01223, 0.69909, -0.71491],
+    [8.876, -10.600, 0.259, -0.00304, 0.01475, 0.69252, -0.72124],
+    [8.856, -10.992, 0.246, -0.00368, 0.01851, 0.70649, -0.70747],
+    [8.847, -11.232, 0.245, -0.00700, 0.01570, 0.70002, -0.71392],
+    [8.827, -11.608, 0.251, -0.00473, 0.01810, 0.69849, -0.71538],
+    [8.813, -11.864, 0.243, -0.00155, 0.02237, 0.70811, -0.70575],
+    [8.800, -12.111, 0.251, -0.00534, 0.02206, 0.69898, -0.71478],
+    [8.785, -12.366, 0.237, -0.00580, 0.02260, 0.70742, -0.70641],
+    [8.771, -12.620, 0.239, -0.00766, 0.02109, 0.70728, -0.70658],
+    [8.754, -12.865, 0.246, -0.00929, 0.02332, 0.69373, -0.71980],
+    [8.723, -13.367, 0.250, -0.00947, 0.02496, 0.69330, -0.72016],
+    [8.705, -13.628, 0.245, -0.00938, 0.02533, 0.70454, -0.70915],
+    [8.689, -13.874, 0.249, -0.01415, 0.02378, 0.69604, -0.71747],
+    [8.673, -14.136, 0.242, -0.01273, 0.02423, 0.70698, -0.70670],
+    [8.658, -14.381, 0.250, -0.01301, 0.02347, 0.69483, -0.71868],
+    [8.642, -14.639, 0.245, -0.00986, 0.02254, 0.70214, -0.71161],
+    [8.627, -14.882, 0.253, -0.01144, 0.02034, 0.69473, -0.71890],
+    [8.612, -15.147, 0.240, -0.00974, 0.01929, 0.71023, -0.70364],
   ],
 };
 const PF_N_FRAMES = PF_RUN.frames.length;
@@ -119,7 +244,7 @@ const PF_N_FRAMES = PF_RUN.frames.length;
 // The tail follows at the last run frame. The tables match the frame map in the record citrus-fly-map.json beside the
 // assets, which never ships.
 const PF_VFPS = 24;
-const PF_VSEG = [[0, 7, 3], [8, 8, 84], [9, 28, 3], [29, 29, 84], [30, 40, 3], [41, 41, 84], [42, 44, 3]];
+const PF_VSEG = [[0, 7, 3], [8, 8, 84], [9, 28, 3], [29, 29, 84], [30, 40, 3], [41, 41, 84], [42, 94, 3]];
 // A hold's 84 video frames: 22 of the plain view, 12 that cross-fade to the same view with the answer highlighted,
 // 38 highlighted, and 12 that cross-fade back to the plain view
 const PF_HOLD = [22, 12, 38, 12];
@@ -160,7 +285,7 @@ PF_VSEG.forEach(([k0, k1, n]) => {
     for (let j = 0; j < n; j++) PF_VMAP.push(k);
   }
 });
-const PF_V_TAIL = PF_VMAP.length;                                              // 378: the first video frame of the tail
+const PF_V_TAIL = PF_VMAP.length;                                              // 528: the first video frame of the tail
 const PF_TAIL_PH = [], PF_TAIL_L = [];   // tail frame -> phase, and line column L (-1 with no line)
 const PF_TAIL_AT = {};                  // phase -> its first video frame
 PF_TAIL.forEach(([ph, n]) => {
@@ -172,12 +297,12 @@ PF_TAIL.forEach(([ph, n]) => {
     PF_VMAP.push(PF_N_FRAMES - 1);
   }
 });
-const PF_N_VIDEO = PF_VMAP.length;                                             // 477 video frames
-const PF_T_VIDEO = PF_N_VIDEO / PF_VFPS;                                       // 19.875 s
+const PF_N_VIDEO = PF_VMAP.length;                                             // 627 video frames
+const PF_T_VIDEO = PF_N_VIDEO / PF_VFPS;                                       // 26.125 s
 const PF_T_IN = PF_T_ORBIT + PF_T_FLY_IN;                                      // 8 s: the render starts
-const PF_T_BACK = PF_T_IN + PF_T_VIDEO;                                        // 27.875 s: the cross-fade back starts
-const PF_T_OUT = PF_T_BACK + PF_T_XF;                                          // 28.675 s: the fly-out starts
-const PF_PERIOD = PF_T_OUT + PF_T_FLY_OUT;                                     // 33.175 s
+const PF_T_BACK = PF_T_IN + PF_T_VIDEO;                                        // 34.125 s: the cross-fade back starts
+const PF_T_OUT = PF_T_BACK + PF_T_XF;                                          // 34.925 s: the fly-out starts
+const PF_PERIOD = PF_T_OUT + PF_T_FLY_OUT;                                     // 39.425 s
 
 // The tail at video time t: its phase and the line column of the video frame on screen; null before the tail
 function pfTailAt(t) {
@@ -362,12 +487,23 @@ function pfPath(p0, v0, pw, p1, v1, T) {
 // Finds the orbit centre, one tree and a second tree along its row, the per-point alpha terms (ground dimmer, brighter
 // with height, other rows dimmer in the orbit, the two rows of the run lane brighter at the run), and a dotted axis
 // along the tree's row
+// Membership by position, shared by the points and the ellipses, for a tree centred at (tx, ty): bit 1 the tree
+// (within PF_TREE_R on the ground, z above 0.12), bit 2 its row and bit 4 the other rows (canopy from z 0.15, split at
+// PF_ROW_HALF across the rows); nothing at or above PF_Z_MAX
+function pfMember(x, y, z, tx, ty) {
+  if (z >= PF_Z_MAX) return 0;
+  const ex = x - tx, ey = y - ty;
+  let m = ex * ex + ey * ey < PF_TREE_R * PF_TREE_R && z > 0.12 ? 1 : 0;
+  if (z >= 0.15) m |= Math.abs(ex) < PF_ROW_HALF ? 2 : 4;
+  return m;
+}
+
 function pfAnalyse(P, laneX) {
   const canopy = [];
   for (let i = 0; i < P.n; i++) if (P.z[i] > 0.6 && P.z[i] < PF_Z_MAX) canopy.push(i);
   const cx = pfMedian(canopy.map(i => P.x[i])), cy = pfMedian(canopy.map(i => P.y[i]));
   const [tx, ty] = pfMeanShift(P, canopy, cx, cy, 3.0);
-  const half = 2.6;
+  const half = PF_ROW_HALF;
   const strip = canopy.filter(i => Math.abs(P.x[i] - tx) < half);
   let ymin = Infinity, ymax = -Infinity;
   strip.forEach(i => { if (P.y[i] < ymin) ymin = P.y[i]; if (P.y[i] > ymax) ymax = P.y[i]; });
@@ -375,15 +511,10 @@ function pfAnalyse(P, laneX) {
   const [rx, ry] = pfMeanShift(P, strip, tx, ty + dir * 13, 3.0);
   const tree = new Uint8Array(P.n), other = new Uint8Array(P.n), base = new Float32Array(P.n), lane = new Float32Array(P.n);
   for (let i = 0; i < P.n; i++) {
-    let a;
-    if (P.z[i] >= PF_Z_MAX) a = 0;
-    else if (P.z[i] < 0.15) a = 0.32;
-    else {
-      a = 0.62 + 0.38 * Math.min(1, P.z[i] / 3.0);
-      if (Math.abs(P.x[i] - tx) >= half) other[i] = 1;
-    }
-    const ex = P.x[i] - tx, ey = P.y[i] - ty;
-    if (ex * ex + ey * ey < 2.5 * 2.5 && P.z[i] > 0.12 && P.z[i] < PF_Z_MAX) tree[i] = 1;
+    const a = P.z[i] >= PF_Z_MAX ? 0 : P.z[i] < 0.15 ? 0.32 : 0.62 + 0.38 * Math.min(1, P.z[i] / 3.0);
+    const m = pfMember(P.x[i], P.y[i], P.z[i], tx, ty);
+    tree[i] = m & 1;
+    other[i] = m & 4 ? 1 : 0;
     base[i] = a;
     // at the run, the two tree rows beside the lane keep full alpha and the rows behind them drop to 0.25
     const lx = Math.abs(P.x[i] - laneX);
@@ -399,15 +530,581 @@ function pfAnalyse(P, laneX) {
   // angle of the orbit arc, so its label clears the gold tree on a 390 px screen
   const rowAt = [tx + ux * len, ty + uy * len, 0.04];
   return {
-    cx, cy, tree, other, base, lane, axisX: ax, axisY: ay,
+    cx, cy, tx, ty, tree, other, base, lane, axisX: ax, axisY: ay,
     treeAnchor: [tx, ty, pfTopZ(P, tx, ty, 2.5) + 0.15],
     rowAnchor: rowAt,
   };
 }
 
+// ---- the build-up order (the build-up section of the header) ------------------------------------------------------
+// The coarse-to-fine key of each of the first count elements of an ellipse-file buffer: the footprint (largest scale
+// times the middle scale) as float32 bits with the 9 lowest mantissa bits dropped, times 256, plus the opacity byte.
+// A larger key comes earlier. Keys stay below 2^31, so a key times 2^20 plus an index is an exact double.
+const pfKeyF = new Float32Array(1), pfKeyU = new Uint32Array(pfKeyF.buffer);
+function pfFootKeys(buf, count) {
+  const f = new Float32Array(buf, 0, count * 8), u8 = new Uint8Array(buf, 0, count * 32), keys = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const a = f[8 * i + 3], b = f[8 * i + 4], c = f[8 * i + 5];
+    let hi = a > b ? a : b, mid = a > b ? b : a;
+    if (c > hi) { mid = hi; hi = c; } else if (c > mid) mid = c;
+    pfKeyF[0] = hi * mid;
+    keys[i] = (pfKeyU[0] >>> 9) * 256 + u8[32 * i + 27];
+  }
+  return keys;
+}
+// Ranks from 0 (the first to appear) to 1 (the last) in descending key order; equal keys go by index
+function pfRanks(keys) {
+  const n = keys.length, comb = new Float64Array(n), r = new Float32Array(n), d = Math.max(1, n - 1);
+  for (let i = 0; i < n; i++) comb[i] = keys[i] * 1048576 + (1048575 - i);
+  comb.sort();
+  for (let j = 0; j < n; j++) r[1048575 - (comb[n - 1 - j] % 1048576)] = j / d;
+  return r;
+}
+// Ranks for new keys among a reference set whose ranks stay as they are: the share of the reference keys above each
+// new key. ref holds the reference keys in ascending order.
+function pfSlot(keys, ref) {
+  const m = ref.length, d = Math.max(1, m - 1), r = new Float32Array(keys.length);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    let lo = 0, hi = m;
+    while (lo < hi) { const md = (lo + hi) >> 1; if (ref[md] <= k) lo = md + 1; else hi = md; }
+    r[i] = Math.min(1, (m - lo) / d);
+  }
+  return r;
+}
+// True when this browser starts a WebGL2 context; the throwaway context is released at once
+function pfHasGL2() {
+  if (typeof WebGL2RenderingContext === 'undefined' || typeof document === 'undefined') return false;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return true;
+  } catch (e) { return false; }
+}
+
+// ---- the ellipses: WebGL2 drawing of the model (the drawing section of the header) -----------------------------------
+// The ellipse file: 32 bytes per element, little-endian, in the export's order (the drawing section of the header):
+//   float32 x, y, z        centre in the frame of citrus_a_points.bin (the PF_RUN frame)
+//   float32 sx, sy, sz     linear scales along the element's own axes
+//   uint8 r, g, b, a       colour and opacity
+//   uint8 qw, qx, qy, qz   unit quaternion of the element's rotation, each component stored as round(q * 128 + 128)
+// Each element is a normal density in 3D with covariance M diag(sx^2, sy^2, sz^2) M^T, where M is the rotation matrix
+// of its quaternion; the covariance is computed once at load, in float32. The camera is the PointField pinhole: cam.C
+// the centre, cam.R the 9 numbers of a PointField rotation, and cam.fx, cam.fy, cam.ox, cam.oy the lens in CSS px of the
+// box, the values draw() derives from its lens blend. The worker code is plain ES5, so the page's Babel leaves it as it
+// is and the worker can be built from the functions' source.
+//   pfGaussInit(canvas, arrayBuffer, opts) -> the drawing object, or null when WebGL2 is missing, the buffer holds no
+//     element or the shaders fail. The canvas must carry no other context. opts (all optional): maxN (keep the first
+//     maxN elements), sortMove (re-sort after the camera moves this far, default 0.05), sortTurnDeg (re-sort after the
+//     forward axis turns this far, default 0.4), maxPx (largest quad half-size in device px, default 1024), preserve
+//     (preserveDrawingBuffer, default false), worker (false sorts on the main thread; default true), rank (a
+//     Float32Array of one build-up rank per element, 0..1), front { n, bias } (the first n elements sort as if they sat
+//     bias units nearer the camera)
+//   obj.n, obj.pos             the number of elements held, and their centres (Float32Array, x y z interleaved)
+//   obj.draw(cam, params)      draws the first params.n elements and returns true when it drew. params (all optional):
+//       n; alpha (global alpha); fade { cx, cy, rIn, rOut } (alpha falls from 1 at ground distance rIn from (cx, cy) to
+//       0 at rOut by the PointField smooth step); near, nearFull (elements nearer than near are skipped, alpha full
+//       from nearFull; defaults 0.3 and 1.6); zMax (elements at or above it are skipped; default 4.5); depth
+//       { d0, span, k } (alpha times 1 - k t, t = (Z - d0) / span in 0..1); band { x, r0, r1, floor, w } (alpha times
+//       1 within r0 of x, floor from r1, blended in by w); ground { z, alpha }; hl { mask, treeBox, rowBox, otherZ,
+//       gold, goldMix, goldAlpha, rowGain, otherAlpha } (bits per element 1 the gold tree, 2 its row, 4 the other rows,
+//       from mask, a Uint8Array of n bytes, or from the boxes; tree elements mix toward gold by goldMix with alpha
+//       raised toward goldAlpha, row elements take colour times rowGain, other-row elements alpha times otherAlpha;
+//       bit 8 marks a row-axis element, whose alpha is times axisAlpha and which stays outside the build-up); build
+//       { u, pow, span } (the build-up: an element of rank r is due at u = r^(1 / pow) (1 - span), and alpha and size
+//       follow p = smooth step of (u - due) / span, alpha times p, size times 0.3 + 0.7 p); arrive { n1, a1, a2 }
+//       (alpha times a1 for elements below index n1 and for the row-axis elements, times a2 for the rest); clear (false
+//       keeps the previous frame)
+//   obj.setRank(rank)          replaces the build-up ranks (a Float32Array of n)
+//   obj.resize(w, h, dpr), obj.dispose(), obj.stats { sorts, sortMs, sortedN, lastDrawMs }
+
+// Depth sort: keys run from the farthest element (0) to the nearest (65535). The first kb elements (the row-axis dots)
+// sort as if they sat bias * min(1, d / 40) units nearer the camera, d being their depth: the full bias at 40 units
+// and beyond, falling linearly to 0 at the camera, so the axis dots hide behind near canopies during the fly-in.
+// Plain ES5, shared with the worker.
+function pfgSort(pos, n, C, f, out, counts, dep, kb, bias) {
+  var i, d, lo = Infinity, hi = -Infinity;
+  var c0 = C[0], c1 = C[1], c2 = C[2], f0 = f[0], f1 = f[1], f2 = f[2];
+  for (i = 0; i < n; i++) {
+    d = f0 * (pos[3 * i] - c0) + f1 * (pos[3 * i + 1] - c1) + f2 * (pos[3 * i + 2] - c2);
+    if (i < kb) d -= bias * Math.min(1, d / 40);
+    dep[i] = d;
+    if (d < lo) lo = d;
+    if (d > hi) hi = d;
+  }
+  var k, sc = hi > lo ? 65535 / (hi - lo) : 0;
+  for (k = 0; k < 65536; k++) counts[k] = 0;
+  for (i = 0; i < n; i++) { k = ((hi - dep[i]) * sc) | 0; dep[i] = k; counts[k]++; }
+  var run = 0, c;
+  for (k = 0; k < 65536; k++) { c = counts[k]; counts[k] = run; run += c; }
+  for (i = 0; i < n; i++) { k = dep[i]; out[counts[k]++] = i; }
+  return n;
+}
+
+// The worker body: it keeps the centres and answers each request with the order, transferred back
+function pfgSortWorker(scope) {
+  var pos = null, counts = new Uint32Array(65536), dep = null, kb = 0, bias = 0;
+  scope.onmessage = function (ev) {
+    var m = ev.data;
+    if (m.pos) { pos = m.pos; dep = new Float32Array(pos.length / 3); kb = m.kb || 0; bias = m.bias || 0; return; }
+    var t0 = Date.now();
+    var out = m.out && m.out.length === m.n ? m.out : new Uint32Array(m.n);
+    pfgSort(pos, m.n, m.C, m.f, out, counts, dep, kb, bias);
+    scope.postMessage({ id: m.id, n: m.n, C: m.C, f: m.f, out: out, ms: Date.now() - t0 }, [out.buffer]);
+  };
+}
+
+// The file into GPU arrays: A holds x, y, z (float bits) and rgba (one texel per element, 1024 per row);
+// B holds the covariance c00, c01, c02, c11 | c12, c22, 0, 0 (two texels per element, 2048 per row)
+function pfgParse(buf, maxN) {
+  var n = Math.floor(buf.byteLength / 32);
+  if (maxN > 0 && maxN < n) n = maxN;
+  var rows = Math.max(1, Math.ceil(n / 1024));
+  var f = new Float32Array(buf, 0, n * 8), u8 = new Uint8Array(buf, 0, n * 32);
+  var A = new Uint32Array(rows * 1024 * 4), Af = new Float32Array(A.buffer);
+  var B = new Float32Array(rows * 2048 * 4), pos = new Float32Array(n * 3);
+  for (var i = 0; i < n; i++) {
+    var x = f[8 * i], y = f[8 * i + 1], z = f[8 * i + 2];
+    var s0 = f[8 * i + 3], s1 = f[8 * i + 4], s2 = f[8 * i + 5], o = 32 * i;
+    Af[4 * i] = x; Af[4 * i + 1] = y; Af[4 * i + 2] = z;
+    A[4 * i + 3] = (u8[o + 24] | (u8[o + 25] << 8) | (u8[o + 26] << 16) | (u8[o + 27] << 24)) >>> 0;
+    pos[3 * i] = x; pos[3 * i + 1] = y; pos[3 * i + 2] = z;
+    var qw = (u8[o + 28] - 128) / 128, qx = (u8[o + 29] - 128) / 128, qy = (u8[o + 30] - 128) / 128, qz = (u8[o + 31] - 128) / 128;
+    var ql = Math.sqrt(qw * qw + qx * qx + qy * qy + qz * qz);
+    if (ql < 1e-6) { qw = 1; qx = qy = qz = 0; } else { qw /= ql; qx /= ql; qy /= ql; qz /= ql; }
+    // M, row-major: column j is the element's axis j in the points frame
+    var m00 = 1 - 2 * (qy * qy + qz * qz), m01 = 2 * (qx * qy - qw * qz), m02 = 2 * (qx * qz + qw * qy);
+    var m10 = 2 * (qx * qy + qw * qz), m11 = 1 - 2 * (qx * qx + qz * qz), m12 = 2 * (qy * qz - qw * qx);
+    var m20 = 2 * (qx * qz - qw * qy), m21 = 2 * (qy * qz + qw * qx), m22 = 1 - 2 * (qx * qx + qy * qy);
+    var v0 = s0 * s0, v1 = s1 * s1, v2 = s2 * s2, b = 8 * i;
+    B[b] = m00 * m00 * v0 + m01 * m01 * v1 + m02 * m02 * v2;
+    B[b + 1] = m00 * m10 * v0 + m01 * m11 * v1 + m02 * m12 * v2;
+    B[b + 2] = m00 * m20 * v0 + m01 * m21 * v1 + m02 * m22 * v2;
+    B[b + 3] = m10 * m10 * v0 + m11 * m11 * v1 + m12 * m12 * v2;
+    B[b + 4] = m10 * m20 * v0 + m11 * m21 * v1 + m12 * m22 * v2;
+    B[b + 5] = m20 * m20 * v0 + m21 * m21 * v1 + m22 * m22 * v2;
+  }
+  return { n: n, rows: rows, A: A, B: B, pos: pos };
+}
+
+const PFG_VS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp usampler2D uA;
+uniform highp sampler2D uB;
+uniform highp usampler2D uM;
+uniform highp sampler2D uK;
+uniform vec3 uC, uRr, uRd, uRf;
+uniform vec4 uLens;
+uniform vec2 uView;
+uniform vec4 uClip;
+uniform float uAlpha;
+uniform vec4 uFade;
+uniform vec2 uNear;
+uniform float uZMax;
+uniform vec3 uDepth;
+uniform vec4 uBand;
+uniform float uBandW;
+uniform vec2 uGround;
+uniform int uHl;
+uniform vec3 uTreeLo, uTreeHi, uRowLo, uRowHi;
+uniform float uOtherZ;
+uniform vec3 uGold;
+uniform vec4 uHlK;
+uniform uint uN;
+uniform float uMaxPx;
+uniform vec4 uBuild;
+uniform vec3 uArr;
+uniform uint uN1;
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in uint aIndex;
+out vec4 vCol;
+out vec2 vPos;
+float sm(float a) { a = clamp(a, 0.0, 1.0); return a * a * (3.0 - 2.0 * a); }
+void main() {
+  gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+  vCol = vec4(0.0);
+  vPos = vec2(0.0);
+  if (aIndex >= uN) return;
+  ivec2 t = ivec2(int(aIndex & 1023u), int(aIndex >> 10u));
+  uvec4 A = texelFetch(uA, t, 0);
+  vec3 p = uintBitsToFloat(A.xyz);
+  if (p.z >= uZMax) return;
+  vec3 d = p - uC;
+  float zc = dot(uRf, d);
+  if (zc < uNear.x) return;
+  float xc = dot(uRr, d), yc = dot(uRd, d);
+  float a = float(A.w >> 24u) / 255.0 * uAlpha;
+  if (uFade.w > 0.0) a *= sm(1.0 - (length(p.xy - uFade.xy) - uFade.z) / max(uFade.w - uFade.z, 1e-6));
+  if (zc < uNear.y) a *= sm((zc - uNear.x) / max(uNear.y - uNear.x, 1e-6));
+  if (uDepth.z > 0.0) a *= 1.0 - uDepth.z * clamp((zc - uDepth.x) / max(uDepth.y, 1e-6), 0.0, 1.0);
+  if (uBandW > 0.0) {
+    float lx = abs(p.x - uBand.x);
+    float bf = 1.0 - (1.0 - uBand.w) * sm((lx - uBand.y) / max(uBand.z - uBand.y, 1e-6));
+    a *= 1.0 + (bf - 1.0) * uBandW;
+  }
+  if (p.z < uGround.x) a *= uGround.y;
+  vec3 col = vec3(float(A.w & 255u), float((A.w >> 8u) & 255u), float((A.w >> 16u) & 255u)) / 255.0;
+  uint m = 0u;
+  if (uHl == 2) m = texelFetch(uM, t, 0).r;
+  else if (uHl == 1) {
+    if (all(greaterThanEqual(p, uTreeLo)) && all(lessThanEqual(p, uTreeHi))) m |= 1u;
+    if (all(greaterThanEqual(p, uRowLo)) && all(lessThanEqual(p, uRowHi))) m |= 2u;
+    else if (p.z >= uOtherZ) m |= 4u;
+  }
+  if ((m & 2u) != 0u) col = min(col * uHlK.y, vec3(1.0));
+  if ((m & 4u) != 0u) a *= uHlK.z;
+  if ((m & 1u) != 0u) {
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(col, min(uGold * (0.3 + 2.0 * lum), vec3(1.0)), uHlK.x);
+    a = mix(a, max(a, uHlK.w * uAlpha), uHlK.x);
+  }
+  // the build-up: the element is due at uBuild.x = rank^(1 / pow) (1 - span), then fades in and grows over the span;
+  // row-axis elements (bit 8) stay outside it and take the axis alpha
+  float grow = 1.0;
+  if ((m & 8u) != 0u) a *= uArr.z * uArr.x;
+  else {
+    if (uBuild.w > 0.0) {
+      float due = pow(max(texelFetch(uK, t, 0).r, 0.0), uBuild.y) * (1.0 - uBuild.z);
+      float p = sm((uBuild.x - due) / uBuild.z);
+      a *= p;
+      grow = 0.3 + 0.7 * p;
+    }
+    a *= aIndex < uN1 ? uArr.x : uArr.y;
+  }
+  if (a < 1.0 / 255.0) return;
+  vec4 b0 = texelFetch(uB, ivec2(t.x * 2, t.y), 0);
+  vec4 b1 = texelFetch(uB, ivec2(t.x * 2 + 1, t.y), 0);
+  mat3 V = mat3(b0.x, b0.y, b0.z, b0.y, b0.w, b1.x, b0.z, b1.x, b1.y);
+  // the Jacobian of u = ox + fx X / Z, v = oy + fy Y / Z at the element centre, with X / Z and Y / Z held inside the
+  // view widened by 30 % so elements far off the edge keep a bounded footprint
+  float tx = clamp(xc / zc, uClip.x, uClip.y) * zc, ty = clamp(yc / zc, uClip.z, uClip.w) * zc;
+  mat3 J = mat3(uLens.x / zc, 0.0, 0.0, 0.0, uLens.y / zc, 0.0, -uLens.x * tx / (zc * zc), -uLens.y * ty / (zc * zc), 0.0);
+  mat3 T = J * transpose(mat3(uRr, uRd, uRf));
+  mat3 S = T * V * transpose(T);
+  float c00 = S[0][0] + 0.3, c01 = S[0][1], c11 = S[1][1] + 0.3;
+  float mid = 0.5 * (c00 + c11), rad = length(vec2(0.5 * (c00 - c11), c01));
+  float l1 = mid + rad, l2 = mid - rad;
+  if (l2 <= 0.0) return;
+  vec2 e1 = abs(c01) > 1e-9 ? normalize(vec2(c01, l1 - c00)) : (c00 >= c11 ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+  vec2 e2 = vec2(-e1.y, e1.x);
+  float s1 = sqrt(l1) * grow, s2 = sqrt(l2) * grow;
+  float r1 = min(3.0 * s1, uMaxPx), r2 = min(3.0 * s2, uMaxPx);
+  vec2 c = vec2(uLens.z + uLens.x * xc / zc, uLens.w + uLens.y * yc / zc);
+  if (c.x + r1 < 0.0 || c.x - r1 > uView.x || c.y + r1 < 0.0 || c.y - r1 > uView.y) return;
+  vec2 q = c + aCorner.x * r1 * e1 + aCorner.y * r2 * e2;
+  vPos = vec2(aCorner.x * r1 / s1, aCorner.y * r2 / s2);
+  vCol = vec4(col, a);
+  gl_Position = vec4(q.x / uView.x * 2.0 - 1.0, 1.0 - q.y / uView.y * 2.0, 0.0, 1.0);
+}`;
+
+const PFG_FS = `#version 300 es
+precision highp float;
+in vec4 vCol;
+in vec2 vPos;
+out vec4 outColor;
+void main() {
+  float r2 = dot(vPos, vPos);
+  if (r2 > 9.0) discard;
+  float al = min(0.99, vCol.a * exp(-0.5 * r2));
+  if (al < 1.0 / 255.0) discard;
+  outColor = vec4(vCol.rgb * al, al);
+}`;
+
+const PFG_UNIFORMS = ['uA', 'uB', 'uM', 'uC', 'uRr', 'uRd', 'uRf', 'uLens', 'uView', 'uClip', 'uAlpha', 'uFade', 'uNear',
+  'uZMax', 'uDepth', 'uBand', 'uBandW', 'uGround', 'uHl', 'uTreeLo', 'uTreeHi', 'uRowLo', 'uRowHi', 'uOtherZ', 'uGold',
+  'uHlK', 'uN', 'uMaxPx', 'uK', 'uBuild', 'uArr', 'uN1'];
+
+function pfGaussInit(canvas, arrayBuffer, opts) {
+  opts = opts || {};
+  if (!arrayBuffer || arrayBuffer.byteLength < 32) return null;
+  const gl = canvas.getContext('webgl2', {
+    alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false,
+    preserveDrawingBuffer: !!opts.preserve, powerPreference: 'high-performance',
+  });
+  if (!gl) return null;
+  // the textures hold 1024 elements per row, so the texture height limit caps the count
+  const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
+  const cap = 1024 * maxTex, want = opts.maxN > 0 ? Math.min(opts.maxN | 0, cap) : cap;
+  const D = pfgParse(arrayBuffer, want);
+  const n = D.n;
+  const moveTol = opts.sortMove > 0 ? opts.sortMove : 0.05;
+  const turnCos = Math.cos((opts.sortTurnDeg > 0 ? opts.sortTurnDeg : 0.4) * Math.PI / 180);
+  const maxPx = opts.maxPx > 0 ? opts.maxPx : 1024;
+  const stats = { sorts: 0, sortMs: 0, sortedN: 0, lastDrawMs: 0 };
+  let G = null;                        // GPU objects
+  let lost = false, dead = false;
+  let cssW = canvas.clientWidth || canvas.width || 1, cssH = canvas.clientHeight || canvas.height || 1;
+  let sortedN = 0;                     // instances in the order on the GPU
+  let asked = null;                    // the camera of the last sort asked for: { C, f, n }
+  let busy = false, spare = null, seq = 0;
+  let lastCam = null, lastParams = null, drawnSinceSort = true, redrawTimer = 0;
+  let maskRef = null;
+  let rankData = opts.rank || null;    // the build-up ranks, one per element
+  // the first frontN elements sort as if they sat frontBias units nearer the camera
+  const frontN = opts.front ? Math.max(0, opts.front.n | 0) : 0, frontBias = opts.front ? +opts.front.bias || 0 : 0;
+  const mainCounts = new Uint32Array(65536);
+  let mainDep = null, mainOut = null;
+
+  function shader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+      const msg = gl.getShaderInfoLog(s);
+      gl.deleteShader(s);
+      throw new Error('pf_gauss shader: ' + msg);
+    }
+    return s;
+  }
+  function tex(unit, internal, w, h, format, type, data) {
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data);
+    return t;
+  }
+  function setup() {
+    const vs = shader(gl.VERTEX_SHADER, PFG_VS), fs = shader(gl.FRAGMENT_SHADER, PFG_FS);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('pf_gauss link: ' + gl.getProgramInfoLog(prog));
+    const u = {};
+    PFG_UNIFORMS.forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const tA = tex(0, gl.RGBA32UI, 1024, D.rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, D.A);
+    const tB = tex(1, gl.RGBA32F, 2048, D.rows, gl.RGBA, gl.FLOAT, D.B);
+    const tM = tex(2, gl.R8UI, 1, 1, gl.RED_INTEGER, gl.UNSIGNED_BYTE, new Uint8Array(1));
+    const tK = tex(3, gl.R32F, 1024, D.rows, gl.RED, gl.FLOAT, rankTex());
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const quad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const order = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, order);
+    gl.bufferData(gl.ARRAY_BUFFER, n * 4, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
+    G = { prog, u, tA, tB, tM, tK, maskRows: 0, vao, quad, order };
+    sortedN = 0; asked = null; maskRef = null;
+  }
+
+  // the order: a Blob worker, with the main thread as the fallback
+  let worker = null, workerUrl = null;
+  if (opts.worker !== false && typeof Worker !== 'undefined' && typeof Blob !== 'undefined') {
+    try {
+      const src = pfgSort.toString() + '\n(' + pfgSortWorker.toString() + ')(self);\n';
+      workerUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      worker = new Worker(workerUrl);
+      worker.postMessage({ pos: D.pos.slice(), kb: frontN, bias: frontBias });
+      worker.onmessage = onSorted;
+      worker.onerror = () => { if (worker) worker.terminate(); worker = null; busy = false; };
+    } catch (e) { worker = null; }
+  }
+  function upload(out, count) {
+    if (!G || lost) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.order);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, out, 0, count);
+    sortedN = count;
+    stats.sortedN = count;
+  }
+  function onSorted(ev) {
+    const m = ev.data;
+    busy = false;
+    if (dead) return;
+    if (m.id === seq) {
+      upload(m.out, m.n);
+      stats.sorts++; stats.sortMs = m.ms;
+      drawnSinceSort = false;
+      // with no draw in the next 60 ms (a still frame), the last frame is drawn again in the new order
+      clearTimeout(redrawTimer);
+      redrawTimer = setTimeout(() => { if (!drawnSinceSort && lastCam && !dead) frame(lastCam, lastParams); }, 60);
+    }
+    spare = m.out;
+    if (lastCam && needSort(lastCam, lastN(lastParams))) ask(lastCam, lastN(lastParams));
+  }
+  function lastN(params) {
+    const k = params && params.n > 0 ? Math.floor(params.n) : n;
+    return Math.min(n, k);
+  }
+  function needSort(cam, count) {
+    if (!asked) return true;
+    if (count !== asked.n) return true;
+    const C = cam.C, R = cam.R, a = asked;
+    const dx = C[0] - a.C[0], dy = C[1] - a.C[1], dz = C[2] - a.C[2];
+    if (dx * dx + dy * dy + dz * dz > moveTol * moveTol) return true;
+    return R[6] * a.f[0] + R[7] * a.f[1] + R[8] * a.f[2] < turnCos;
+  }
+  function ask(cam, count) {
+    const C = [cam.C[0], cam.C[1], cam.C[2]], f = [cam.R[6], cam.R[7], cam.R[8]];
+    asked = { C, f, n: count };
+    if (worker && sortedN > 0) {
+      busy = true; seq++;
+      const out = spare && spare.length === count ? spare : null;
+      spare = null;
+      if (out) worker.postMessage({ id: seq, n: count, C, f, out }, [out.buffer]);
+      else worker.postMessage({ id: seq, n: count, C, f });
+      return;
+    }
+    // the first order, and every order without a worker, is sorted here
+    if (!mainDep) { mainDep = new Float32Array(n); mainOut = new Uint32Array(n); }
+    const t0 = performance.now();
+    pfgSort(D.pos, count, C, f, mainOut, mainCounts, mainDep, frontN, frontBias);
+    upload(mainOut, count);
+    stats.sorts++; stats.sortMs = performance.now() - t0;
+  }
+
+  // the ranks laid out 1024 per row; elements with no rank given take 1 (the last to appear)
+  function rankTex() {
+    const data = new Float32Array(D.rows * 1024);
+    data.fill(1, 0, n);
+    if (rankData) data.set(rankData.length > n ? rankData.subarray(0, n) : rankData);
+    return data;
+  }
+  function setRank(rank) {
+    rankData = rank;
+    if (!G || lost) return;
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, G.tK);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, D.rows, gl.RED, gl.FLOAT, rankTex());
+  }
+
+  function onLost(e) { e.preventDefault(); lost = true; G = null; busy = false; }
+  function onRestored() { lost = false; try { setup(); } catch (e) { lost = true; } }
+  canvas.addEventListener('webglcontextlost', onLost, false);
+  canvas.addEventListener('webglcontextrestored', onRestored, false);
+
+  function setMask(mask) {
+    if (mask === maskRef) return;
+    maskRef = mask;
+    if (!mask) return;
+    const rows = Math.max(1, Math.ceil(n / 1024)), data = new Uint8Array(rows * 1024);
+    data.set(mask.length > n ? mask.subarray(0, n) : mask);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, G.tM);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, 1024, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, data);
+  }
+
+  function frame(cam, params) {
+    if (dead || lost || !G) return false;
+    const t0 = performance.now();
+    params = params || {};
+    const count = lastN(params);
+    lastCam = cam; lastParams = params; drawnSinceSort = true;
+    if (!busy && needSort(cam, count)) ask(cam, count);
+    const Wd = canvas.width, Hd = canvas.height, k = Wd / cssW;
+    const fx = cam.fx * k, fy = cam.fy * k, ox = cam.ox * k, oy = cam.oy * k;
+    const u = G.u, R = cam.R;
+    gl.viewport(0, 0, Wd, Hd);
+    if (params.clear !== false) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    if (!sortedN || !count) { stats.lastDrawMs = performance.now() - t0; return true; }
+    gl.useProgram(G.prog);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.tA);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, G.tB);
+    gl.uniform1i(u.uA, 0); gl.uniform1i(u.uB, 1); gl.uniform1i(u.uM, 2);
+    gl.uniform3f(u.uC, cam.C[0], cam.C[1], cam.C[2]);
+    gl.uniform3f(u.uRr, R[0], R[1], R[2]);
+    gl.uniform3f(u.uRd, R[3], R[4], R[5]);
+    gl.uniform3f(u.uRf, R[6], R[7], R[8]);
+    gl.uniform4f(u.uLens, fx, fy, ox, oy);
+    gl.uniform2f(u.uView, Wd, Hd);
+    gl.uniform4f(u.uClip, (-0.3 * Wd - ox) / fx, (1.3 * Wd - ox) / fx, (-0.3 * Hd - oy) / fy, (1.3 * Hd - oy) / fy);
+    gl.uniform1f(u.uAlpha, params.alpha === undefined ? 1 : params.alpha);
+    const fd = params.fade;
+    gl.uniform4f(u.uFade, fd ? fd.cx : 0, fd ? fd.cy : 0, fd ? fd.rIn : 0, fd ? fd.rOut : 0);
+    const near = params.near === undefined ? 0.3 : params.near;
+    gl.uniform2f(u.uNear, near, Math.max(near, params.nearFull === undefined ? 1.6 : params.nearFull));
+    gl.uniform1f(u.uZMax, params.zMax === undefined ? 4.5 : params.zMax);
+    const dp = params.depth;
+    gl.uniform3f(u.uDepth, dp ? dp.d0 : 0, dp ? dp.span : 1, dp ? dp.k : 0);
+    const bd = params.band;
+    gl.uniform4f(u.uBand, bd ? bd.x : 0, bd ? bd.r0 : 0, bd ? bd.r1 : 1, bd ? bd.floor : 1);
+    gl.uniform1f(u.uBandW, bd ? (bd.w === undefined ? 1 : bd.w) : 0);
+    const gd = params.ground;
+    gl.uniform2f(u.uGround, gd ? gd.z : -1e9, gd ? gd.alpha : 1);
+    const hl = params.hl;
+    let mode = 0;
+    if (hl && hl.mask) { setMask(hl.mask); mode = 2; }
+    else if (hl && (hl.treeBox || hl.rowBox)) mode = 1;
+    const big = 1e9, tb = (hl && hl.treeBox) || [big, big, big, -big, -big, -big];
+    const rb = (hl && hl.rowBox) || [-big, -big, -big, big, big, big];
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, G.tM);
+    gl.uniform1i(u.uHl, mode);
+    gl.uniform3f(u.uTreeLo, tb[0], tb[1], tb[2]); gl.uniform3f(u.uTreeHi, tb[3], tb[4], tb[5]);
+    gl.uniform3f(u.uRowLo, rb[0], rb[1], rb[2]); gl.uniform3f(u.uRowHi, rb[3], rb[4], rb[5]);
+    gl.uniform1f(u.uOtherZ, hl && hl.otherZ !== undefined ? hl.otherZ : 0.15);
+    const gold = (hl && hl.gold) || [254 / 255, 178 / 255, 79 / 255];
+    gl.uniform3f(u.uGold, gold[0], gold[1], gold[2]);
+    gl.uniform4f(u.uHlK, hl && hl.goldMix !== undefined ? hl.goldMix : 1, hl && hl.rowGain !== undefined ? hl.rowGain : 1,
+      hl && hl.otherAlpha !== undefined ? hl.otherAlpha : 1, hl && hl.goldAlpha !== undefined ? hl.goldAlpha : 0);
+    gl.uniform1ui(u.uN, count);
+    gl.uniform1f(u.uMaxPx, maxPx);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, G.tK);
+    gl.uniform1i(u.uK, 3);
+    const bu = params.build;
+    if (bu) gl.uniform4f(u.uBuild, bu.u, 1 / (bu.pow > 0 ? bu.pow : 1), Math.max(1e-4, bu.span), 1);
+    else gl.uniform4f(u.uBuild, 1, 1, 1, 0);
+    const ar = params.arrive;
+    gl.uniform3f(u.uArr, ar && ar.a1 !== undefined ? ar.a1 : 1, ar && ar.a2 !== undefined ? ar.a2 : 1,
+      hl && hl.axisAlpha !== undefined ? hl.axisAlpha : 1);
+    gl.uniform1ui(u.uN1, ar && ar.n1 !== undefined ? Math.max(0, Math.floor(ar.n1)) : n);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(G.vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, sortedN);
+    gl.bindVertexArray(null);
+    stats.lastDrawMs = performance.now() - t0;
+    return true;
+  }
+
+  function resize(w, h, dpr) {
+    cssW = Math.max(1, w); cssH = Math.max(1, h);
+    const r = dpr > 0 ? dpr : 1;
+    canvas.width = Math.max(1, Math.round(cssW * r));
+    canvas.height = Math.max(1, Math.round(cssH * r));
+  }
+
+  function dispose() {
+    if (dead) return;
+    dead = true;
+    clearTimeout(redrawTimer);
+    if (worker) worker.terminate();
+    worker = null;
+    if (workerUrl) URL.revokeObjectURL(workerUrl);
+    canvas.removeEventListener('webglcontextlost', onLost, false);
+    canvas.removeEventListener('webglcontextrestored', onRestored, false);
+    if (G && !gl.isContextLost()) {
+      gl.deleteTexture(G.tA); gl.deleteTexture(G.tB); gl.deleteTexture(G.tM); gl.deleteTexture(G.tK);
+      gl.deleteBuffer(G.quad); gl.deleteBuffer(G.order);
+      gl.deleteVertexArray(G.vao); gl.deleteProgram(G.prog);
+    }
+    G = null;
+  }
+
+  try { setup(); } catch (e) { dispose(); if (typeof console !== 'undefined') console.error(e); return null; }
+  return { n, pos: D.pos, stats, draw: frame, setRank, resize, dispose };
+}
+
 function PointField() {
   const boxRef = React.useRef(null);
   const canvasRef = React.useRef(null);
+  const glRef = React.useRef(null);
   const videoRef = React.useRef(null);
   const treeTagRef = React.useRef(null);
   const rowTagRef = React.useRef(null);
@@ -420,7 +1117,7 @@ function PointField() {
   const chipModelRef = React.useRef(null);
 
   React.useEffect(() => {
-    const box = boxRef.current, canvas = canvasRef.current, video = videoRef.current;
+    const box = boxRef.current, canvas = canvasRef.current, video = videoRef.current, glCanvas = glRef.current;
     const ctx = canvas.getContext('2d');
     const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     const fixT = parseFloat(new URLSearchParams(window.location.search).get('pf_t'));
@@ -428,7 +1125,19 @@ function PointField() {
     let P = null, A = null, drawN = 0, small = window.innerWidth < PF_SMALL_W;
     let DX = null, DY = null, DZ = null, DA = null, DT = null, DO = null, DL = null;
     let W = 0, H = 0, raf = 0, last = 0, visible = false, dead = false;
-    let px = null, py = null, ps = null, pl = null, order = null;
+    let px = null, py = null, ps = null, pl = null, order = null, ptsN = 0;
+    // the ellipses: the drawing object (null while the dots draw), its membership bits and the number of row-axis
+    // elements at the front of its set; the model elements of the first request (count, bytes, coarse-to-fine keys
+    // and ranks); the arrival times of the first and the second request; the ranks over the joined set while they
+    // wait for a moment that shows all of the model or none of it; the first answer while it waits for the points,
+    // whether the file was asked for, whether the ellipse path has settled (in use, or given up for the page view),
+    // whether the set held is the whole file and whether the rest was asked for; the opacity of their canvas and the
+    // build state on screen
+    let G = null, gMask = null, gK = 0, gN1 = 0, gBytes1 = null, gKeys1 = null, gRank1 = null, gT0 = 0, gT1 = 0;
+    let gRankNext = null, gBuf = null, gAsked = false, gDone = false, gTimer = 0, gFull = false, gMore = false;
+    let gOp = -1, gU = -1;
+    const gAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const gAbort2 = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const LV = 10, cnt = new Int32Array(2 * LV + 1), at = new Int32Array(2 * LV + 1);
 
     // the run cameras, each with its look point PF_AHEAD units ahead, their headings and the orbit angles of the loop
@@ -479,6 +1188,7 @@ function PointField() {
       for (let j = 0; j < k; j++) { DX[m + j] = A.axisX[j]; DY[m + j] = A.axisY[j]; DZ[m + j] = 0.04; DA[m + j] = 1; DT[m + j] = 2; DL[m + j] = 1; }
       px = new Float32Array(drawN); py = new Float32Array(drawN); ps = new Float32Array(drawN);
       pl = new Int8Array(drawN); order = new Int32Array(drawN);
+      ptsN = m;
       return m;
     }
 
@@ -502,9 +1212,14 @@ function PointField() {
       const s = Math.max(W / PF_RUN.w, H / PF_RUN.h);
       lens.vfx = PF_RUN.fx * s; lens.vfy = PF_RUN.fy * s;
       lens.vpx = (W - PF_RUN.w * s) / 2 + PF_RUN.cx * s; lens.vpy = (H - PF_RUN.h * s) / 2 + PF_RUN.cy * s;
+      if (G) G.resize(W, H, glDpr());
+      // a box that grows past 760 px after the first request fetches the rest of the file
+      if (G && !small && !gFull) fetchMore(0);
       chipCue = null;
       render();
     }
+    // the ellipse canvas: up to 1.5 device px per CSS px under 760 px, up to 2 above
+    const glDpr = () => Math.min(small ? 1.5 : 2, window.devicePixelRatio || 1);
 
     // ---- poses -------------------------------------------------------------------------------------------------------
     // A pose: centre C, rotation R and quaternion q, and w, the blend from the orbit look (0) to the run look (1). The
@@ -582,8 +1297,24 @@ function PointField() {
       setTag(rowTagRef.current, sr, rowOn);
     }
 
+    // The arrival fade of a request that arrived at t0 (performance.now() ms): 0 to 1 over PF_G_IN s; 1 under ?pf_t
+    const arrive = (t0) => (frozen ? 1 : pfSmooth((performance.now() - t0) / (PF_G_IN * 1000)));
+    // The build state U at this moment (the build-up section of the header): 0 the dots alone, 1 the full model
+    function buildU() {
+      const ph = tl.phase, c01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x);
+      if (ph === 'orbit' || ph === 'flyin') {
+        const tb = ph === 'orbit' ? tl.t : tl.orbitLen + tl.t;
+        return c01((tb - PF_B_ON) / (PF_B_FULL - PF_B_ON));
+      }
+      if (ph === 'flyout') return 1 - c01((tl.t - PF_B_OFF0) / (PF_B_OFF1 - PF_B_OFF0));
+      return 1;
+    }
+
+    // Draws the view from pose cam: on the 2D canvas the dots, which fade out as the build-up fills in, and the
+    // row-axis dots while the ellipses do not draw them; above it the ellipses on the WebGL canvas while they are in
+    // use. Returns true when the ellipses drew.
     function draw(cam) {
-      if (!P || !W || !H) return;
+      if (!P || !W || !H) return 0;
       ctx.clearRect(0, 0, W, H);
       const w = cam.w;
       // lens: focal lengths in log space, principal point linear
@@ -597,13 +1328,37 @@ function PointField() {
       // depth dimming: from the near to the far side of the orbit disc, or over 3 to 33 units at the run
       const dn = pfLerp(PF_DIST - PF_R_OUT, 3, w), ds = pfLerp(2 * PF_R_OUT, 30, w);
       const otherMul = pfLerp(0.72, 1, w), axisMul = 1 - w;
+      // the ellipses take the same lens, far fade, near fade and PF_Z_MAX cut; in the orbit the far side dims by up to
+      // PF_G_DEPTH, the gold tree's elements mix toward gold, its row is brightened by PF_G_ROW and the other rows take
+      // alpha 0.72, and all of it goes by the end of the fly-in, where the view equals the first video frame
+      // the build-up and the arrival fades of the two requests; the joined ranks wait for U at 0, or at 1 with the
+      // second request faded in, where the switch changes nothing on screen
+      const U = buildU(), a1 = arrive(gT0), a2 = arrive(gT1);
+      if (U !== gU) { gU = U; box.setAttribute('data-pf-build', U.toFixed(3)); }
+      if (gRankNext && G && (U <= 0 || (U >= 1 && a2 >= 1))) { G.setRank(gRankNext); gRankNext = null; }
+      const drew = !!G && !reduced() && G.draw({ C: cam.C, R: cam.R, fx, fy, ox, oy }, {
+        n: small ? Math.min(G.n, gK + PF_SMALL_G) : G.n,
+        fade: { cx: fcx, cy: fcy, rIn: rin, rOut: rout },
+        near: PF_NEAR, nearFull: PF_NEAR_FULL, zMax: PF_Z_MAX,
+        depth: { d0: dn, span: ds, k: PF_G_DEPTH * (1 - w) },
+        hl: { mask: gMask, goldMix: 1 - w, goldAlpha: 0.85, rowGain: pfLerp(PF_G_ROW, 1, w), otherAlpha: otherMul,
+              axisAlpha: axisMul },
+        build: { u: U, pow: PF_B_POW, span: PF_B_EL / (PF_B_FULL - PF_B_ON) },
+        arrive: { n1: gK + gN1, a1, a2 },
+      });
+      // the dots draw at full strength while the ellipses do not draw (no file yet, no WebGL2, a lost context) and
+      // fade by the smooth step of U as the build-up fills in; the 2D row-axis dots hand over to the row-axis
+      // elements with the first request's arrival fade. The loop skips the points (entries below ptsN) once their
+      // multiplier is 0, and the axis entries once theirs is.
+      const dotMul = drew ? 1 - pfSmooth(U) * a1 : 1, axis2d = axisMul * (drew ? 1 - a1 : 1);
+      const i0 = dotMul > 0.004 ? 0 : axis2d > 0.004 ? ptsN : drawN;
       const C0 = cam.C[0], C1 = cam.C[1], C2 = cam.C[2], R = cam.R;
       const r0 = R[0], r1 = R[1], r2 = R[2], d0 = R[3], d1 = R[4], d2 = R[5], f0 = R[6], f1 = R[7], f2 = R[8];
       const kw = lens.kw, smax = lens.smax, nearSpan = PF_NEAR_FULL - PF_NEAR;
       // levels 0..LV-1 are warm white by alpha, LV..2LV-1 gold by alpha; points of one level share one fill
       cnt.fill(0);
       const X = DX, Y = DY, Z = DZ, base = DA, type = DT, oth = DO, lane = DL;
-      for (let i = 0; i < drawN; i++) {
+      for (let i = i0; i < drawN; i++) {
         pl[i] = -1;
         const b = base[i];
         if (b < 0.02) continue;
@@ -615,17 +1370,17 @@ function PointField() {
         const ex = X[i] - fcx, ey = Y[i] - fcy, r = Math.sqrt(ex * ex + ey * ey);
         let a = r <= rin ? 1 : r >= rout ? 0 : pfSmooth(1 - (r - rin) / rsp);
         if (a < 0.02) continue;
-        const ty = type[i];
+        const ty = type[i], km = ty === 2 ? axis2d : dotMul;
+        if (km < 0.004) continue;
         a *= b * (oth[i] ? otherMul : 1) * (1 + (lane[i] - 1) * w);
-        if (ty === 2) a *= axisMul;
         if (zc < PF_NEAR_FULL) a *= pfSmooth((zc - PF_NEAR) / nearSpan);
         let t = (zc - dn) / ds; t = t < 0 ? 0 : t > 1 ? 1 : t;
         let s = kw * fx / zc; s = s > smax ? smax : s < 0.8 ? 0.8 : s;
         let lv;
-        const aw = a * (1.0 - 0.55 * t);
+        const aw = a * (1.0 - 0.55 * t) * km;
         if (ty === 1 && w < 1) {
           // the gold tree turns into an ordinary point as the camera leaves the orbit
-          const ag = pfLerp(0.55 + 0.45 * (1 - t), aw, w);
+          const ag = pfLerp((0.55 + 0.45 * (1 - t)) * km, aw, w);
           if (ag < 0.04) continue;
           lv = LV + Math.min(LV - 1, Math.floor(ag * LV));
           s *= pfLerp(1.2, 1, w);
@@ -638,7 +1393,7 @@ function PointField() {
       at[0] = 0;
       for (let l = 1; l <= 2 * LV; l++) at[l] = at[l - 1] + cnt[l - 1];
       const fillAt = at.slice();
-      for (let i = 0; i < drawN; i++) { const l = pl[i]; if (l >= 0) order[fillAt[l]++] = i; }
+      for (let i = i0; i < drawN; i++) { const l = pl[i]; if (l >= 0) order[fillAt[l]++] = i; }
       const gr = Math.round(pfLerp(254, 243, w)), gg = Math.round(pfLerp(178, 241, w)), gb = Math.round(pfLerp(79, 234, w));
       for (let l = 0; l < 2 * LV; l++) {
         if (!cnt[l]) continue;
@@ -652,6 +1407,7 @@ function PointField() {
         ctx.fill();
       }
       placeTags(cam, fx, fy, ox, oy, tl.phase === 'orbit');
+      return drew;
     }
 
     // The card shows in the render leg only, from the video time on screen, and its opacity follows the video's. In the
@@ -740,12 +1496,16 @@ function PointField() {
       canvas.style.opacity = (1 - vo).toFixed(3);
       box.setAttribute('data-pf-phase', tl.phase);
       box.setAttribute('data-pf-frame', String(tl.frame));
-      if (vo < 0.999) draw(pose());
+      let go = 0;
+      if (vo < 0.999) go = draw(pose()) ? 1 - vo : 0;
       else {
         tagOn.tree = tagOn.row = false;
         treeTagRef.current && treeTagRef.current.classList.remove('is-on');
         rowTagRef.current && rowTagRef.current.classList.remove('is-on');
       }
+      // the ellipse canvas sits above the 2D canvas and takes the same cross-fades with the video
+      go = Math.round(go * 1000) / 1000;
+      if (go !== gOp) { gOp = go; glCanvas.style.opacity = String(go); }
       placeCard(vo);
       placeChips(vo);
     }
@@ -901,7 +1661,11 @@ function PointField() {
       tl.phase = 'orbit'; tl.t = (TH_STILL - TH_A) / PF_OMEGA; tl.orbitLen = PF_T_ORBIT;
       render();
     }
-    function onMotion() { if (frozen) return; if (reduced()) still(); else { tl.t = 0; start(); } }
+    function onMotion() {
+      if (frozen) return;
+      if (reduced()) still();
+      else { tl.t = 0; askGauss(); startGauss(); start(); }
+    }
     function onVis() { if (document.hidden) stop(); else start(); }
 
     video.addEventListener('ended', onEnded);
@@ -945,6 +1709,7 @@ function PointField() {
             tl.t = (TH_STILL - TH_A) / PF_OMEGA;
           }
           resize();
+          startGauss();
           start();
         })
         .catch(() => {
@@ -953,12 +1718,162 @@ function PointField() {
           else { clearTimeout(stillTimer); showStill(true); }
         });
     }
+
+    // The ellipse file: asked for at mount, or when reduced motion is switched off, once a throwaway WebGL2 context has
+    // started. The first request asks for the first PF_SMALL_G elements with one Range request at every width, retries
+    // once 1 s after a failure, and counts when it has arrived within PF_G_WAIT s of the first ask; ?pf_t waits with
+    // no limit. A 200 answer carries the whole file; Content-Range gives the file length of a 206 answer.
+    function askGauss() {
+      if (gAsked || gDone || dead || reduced()) return;
+      gAsked = true;
+      // a browser that cannot start a WebGL2 context keeps the dots and never fetches the file
+      if (!pfHasGL2()) { giveUpGauss(); return; }
+      if (!frozen) gTimer = setTimeout(() => { if (!gBuf && !G) giveUpGauss(); }, PF_G_WAIT * 1000);
+      fetchGauss(0);
+    }
+    function fetchGauss(k) {
+      const want = PF_SMALL_G * 32, opt = { headers: { Range: 'bytes=0-' + (want - 1) } };
+      if (gAbort) opt.signal = gAbort.signal;
+      fetch(PF_GAUSS, opt)
+        .then(r => {
+          if (!r.ok) throw new Error('ellipses ' + r.status);
+          const cr = r.headers.get('Content-Range'), total = cr ? parseInt(cr.split('/')[1], 10) : NaN;
+          return r.arrayBuffer().then(buf => ({
+            buf, whole: r.status !== 206 || buf.byteLength < want || (isFinite(total) && total <= buf.byteLength),
+          }));
+        })
+        .then(got => {
+          if (dead || gDone) return;
+          clearTimeout(gTimer);
+          gBuf = got;
+          startGauss();
+        })
+        .catch(() => {
+          if (dead || gDone) return;
+          if (k < 1) setTimeout(() => { if (!dead && !gDone) fetchGauss(k + 1); }, 1000);
+          else giveUpGauss();
+        });
+    }
+    function giveUpGauss() {
+      if (G || gDone) return;
+      gDone = true; gBuf = null;
+      if (gAbort) gAbort.abort();
+      box.setAttribute('data-pf-draw', 'points');
+    }
+    // A drawing object over the row-axis elements (at the front) and the model elements of the listed buffers, with
+    // the model ranks rank; returns { g, mask, k } or null. The membership bits come from the gold tree that pfAnalyse
+    // found in the points, and the row-axis elements take bit 8.
+    function makeGauss(parts, rank) {
+      const k = A.axisX.length;
+      let nm = 0;
+      parts.forEach((b) => { nm += Math.floor(b.byteLength / 32); });
+      const out = new ArrayBuffer((k + nm) * 32), u8 = new Uint8Array(out), f = new Float32Array(out);
+      for (let j = 0; j < k; j++) {
+        const o = 8 * j, c = 32 * j + 24;
+        f[o] = A.axisX[j]; f[o + 1] = A.axisY[j]; f[o + 2] = 0.04;
+        f[o + 3] = PF_AXIS_S; f[o + 4] = PF_AXIS_S; f[o + 5] = PF_AXIS_S;
+        u8[c] = 243; u8[c + 1] = 241; u8[c + 2] = 234; u8[c + 3] = 255;
+        u8[c + 4] = 255; u8[c + 5] = 128; u8[c + 6] = 128; u8[c + 7] = 128;
+      }
+      let at = k * 32;
+      parts.forEach((b) => { const m = Math.floor(b.byteLength / 32) * 32; u8.set(new Uint8Array(b, 0, m), at); at += m; });
+      const R = new Float32Array(k + nm);
+      R.set(rank.length > nm ? rank.subarray(0, nm) : rank, k);
+      let g = null;
+      const opt = { preserve: frozen, rank: R, front: { n: k, bias: PF_AXIS_BIAS } };
+      try { g = pfGaussInit(glCanvas, out, opt); } catch (e) { g = null; }
+      if (!g) return null;
+      const mask = new Uint8Array(g.n);
+      for (let i = 0; i < g.n; i++) mask[i] = i < k ? 8 : pfMember(g.pos[3 * i], g.pos[3 * i + 1], g.pos[3 * i + 2], A.tx, A.ty);
+      return { g, mask, k };
+    }
+    // The ellipses take over from the dots once the first answer and the points are both in hand and WebGL2 has
+    // started. Under 760 px the page keeps the first PF_SMALL_G elements of any answer; above it the rest of the file
+    // is asked for next.
+    function startGauss() {
+      if (G || gDone || !gBuf || !P || dead || reduced()) return;
+      const { buf, whole } = gBuf;
+      gBuf = null; gDone = true;
+      let n1 = Math.floor(buf.byteLength / 32);
+      if (small && n1 > PF_SMALL_G) n1 = PF_SMALL_G;
+      const bytes = n1 * 32 === buf.byteLength ? buf : buf.slice(0, n1 * 32);
+      const keys = pfFootKeys(bytes, n1), rank = pfRanks(keys);
+      const made = n1 > 0 ? makeGauss([bytes], rank) : null;
+      if (!made) { box.setAttribute('data-pf-draw', 'points'); return; }
+      G = made.g; gMask = made.mask; gK = made.k;
+      gN1 = n1; gBytes1 = bytes; gKeys1 = keys; gRank1 = rank;
+      gFull = whole && n1 * 32 >= buf.byteLength;
+      G.resize(W, H, glDpr());
+      gT0 = performance.now(); gT1 = gT0;
+      box.setAttribute('data-pf-draw', 'ellipses ' + n1);
+      render();
+      if (!small && !gFull) fetchMore(0);
+    }
+    // The second request: the rest of the file from the end of the first set, with one retry 1 s after a failure and
+    // no time limit. A 206 answer carries the rest, a 200 answer the whole file, and 416 means the file ends with the
+    // first set.
+    function fetchMore(k) {
+      if (dead || !G || gFull || (gMore && k === 0)) return;
+      gMore = true;
+      const from = gN1 * 32, opt = { headers: { Range: 'bytes=' + from + '-' } };
+      if (gAbort2) opt.signal = gAbort2.signal;
+      fetch(PF_GAUSS, opt)
+        .then(r => {
+          if (r.status === 416) return null;
+          if (!r.ok) throw new Error('ellipses ' + r.status);
+          return r.arrayBuffer().then(buf => (r.status === 206 ? buf : buf.slice(from)));
+        })
+        .then(rest => {
+          if (dead || !G) return;
+          gFull = true;
+          if (rest && rest.byteLength >= 32) joinGauss(rest);
+        })
+        .catch(() => {
+          if (dead) return;
+          if (k < 1) setTimeout(() => fetchMore(k + 1), 1000);
+        });
+    }
+    // The joined set: a new drawing object over the first set and the rest, with the membership bits computed again.
+    // While the build shows part of the model (0 < U < 1) the first set keeps its ranks and the new elements take
+    // their place among them by footprint (pfSlot); the ranks over the joined set wait in gRankNext for draw() to put
+    // them in place. The new elements fade in over PF_G_IN s from now where their turn has passed.
+    function joinGauss(rest) {
+      const n2 = Math.floor(rest.byteLength / 32);
+      if (!n2) return;
+      const keys2 = pfFootKeys(rest, n2), all = new Float64Array(gN1 + n2);
+      all.set(gKeys1); all.set(keys2, gN1);
+      const joined = pfRanks(all), U = buildU();
+      let rank = joined, later = null;
+      if (!frozen && U > 0 && U < 1) {
+        rank = new Float32Array(gN1 + n2);
+        rank.set(gRank1);
+        rank.set(pfSlot(keys2, Float64Array.from(gKeys1).sort()), gN1);
+        later = joined;
+      }
+      const made = makeGauss([gBytes1, rest], rank);
+      if (!made) return;
+      const old = G;
+      G = made.g; gMask = made.mask; gK = made.k;
+      old.dispose();
+      if (later) { gRankNext = new Float32Array(gK + later.length); gRankNext.set(later, gK); } else gRankNext = null;
+      gT1 = performance.now();
+      G.resize(W, H, glDpr());
+      box.setAttribute('data-pf-draw', 'ellipses ' + (gN1 + n2));
+      render();
+    }
+
+    box.setAttribute('data-pf-draw', 'points');
     loadPoints();
+    askGauss();
 
     return () => {
       dead = true;
       stop();
       clearTimeout(stillTimer);
+      clearTimeout(gTimer);
+      if (gAbort) gAbort.abort();
+      if (gAbort2) gAbort2.abort();
+      if (G) G.dispose();
       if (vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(vfc);
       video.removeEventListener('ended', onEnded);
       video.removeEventListener('seeked', onSeeked);
@@ -977,7 +1892,8 @@ function PointField() {
         <video className="pf__video" ref={videoRef} muted playsInline preload="auto"
                aria-hidden="true" tabIndex={-1} disablePictureInPicture></video>
         <canvas ref={canvasRef} role="img"
-                aria-label="Points of the 3D model of a citrus orchard in California, a flight along one lane of the model with three questions answered and highlighted, and the robot's photograph of the same view"></canvas>
+                aria-label="The 3D model of a citrus orchard in California, a flight along one lane of the model with questions answered and highlighted, and the robot's photograph of the same view"></canvas>
+        <canvas ref={glRef} aria-hidden="true" style={{ opacity: 0 }}></canvas>
         <div className="pf__tag pf__tag--tree" ref={treeTagRef} aria-hidden="true">
           <span className="pf__mark"></span><span className="pf__line"></span><span className="pf__label mono">Tree</span>
         </div>

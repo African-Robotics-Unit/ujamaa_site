@@ -18,12 +18,12 @@ function Etymology() {
           <article className="card reveal">
             <div className="card__top"><span className="card__label mono">01</span></div>
             <h3 className="card__name">Modelling</h3>
-            <p className="card__desc">A survey of a farm becomes a 3D model. In the citrus orchard models and the model of the second blueberry survey each point records its row, and in one citrus orchard each point also records its tree. The farm record keeps the history of each plant found again in a later survey.</p>
+            <p className="card__desc">UJAMAA builds an interactive and queryable 3D model of a farm from a survey by a ground robot or a phone. Each plant, tree and row is identified in the model, and each plant is matched from one survey to the next so that its history is kept.</p>
           </article>
           <article className="card reveal">
             <div className="card__top"><span className="card__label mono">02</span></div>
             <h3 className="card__name">Agents</h3>
-            <p className="card__desc">UJAMAA has seven agents. Four are live in the app: the 3D farm, the plant registry, the plant history across surveys and an assistant that answers questions about the farm record in eight languages. The other three, for localisation, navigation and inputs, are in design.</p>
+            <p className="card__desc">UJAMAA is built from AI agents, and each agent does one job. In the app, the agents build the 3D farm, map each plant, keep each plant's history and answer questions in eight languages. Further agents will locate robots along the rows, plan their routes, and set the water, fertiliser and spray for each plot.</p>
           </article>
         </div>
       </div>

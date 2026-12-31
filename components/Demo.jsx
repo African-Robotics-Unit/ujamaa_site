@@ -35,7 +35,7 @@ const DEMO_FRAMES = [
 // The questions under the lede: the questions of the four citrus frames, the fruit count on the citrus orchard whose
 // oranges were counted on each tree, and the apple count of the apple frames.
 const ORCHARD_QS = ['Which tree is in front of me? Show me.', 'Show me this row.', 'Group the trees by row.',
-  'Show me the whole orchard.', 'Which tree has the most oranges?', 'How many apples are on this tree?'];
+  'Show me the whole orchard.', 'Which tree has the most oranges?', 'How many apples are on these trees?'];
 
 function useReducedMotion() {
   const query = '(prefers-reduced-motion: reduce)';
@@ -78,7 +78,7 @@ function Demo() {
         <div className="head reveal">
           <div className="eyebrow">Citrus and apple orchards</div>
           <h2 className="title">3D models of fruit orchards.</h2>
-          <p className="head__lede">UC Riverside recorded the citrus orchards in California for its public CitrusFarm dataset with a ground robot carrying a camera and LiDAR. In the 3D models UJAMAA built from the dataset each row of trees is identified, in the citrus orchard shown here each tree is identified as well, and in another of the orchards the oranges on each tree are counted from the camera views. In a row of apple trees from the Fuji-SfM dataset, the apples are counted in 3D models built from photographs of both sides of the row.</p>
+          <p className="head__lede">UC Riverside recorded the citrus orchards in California for its public CitrusFarm dataset. In their 3D models each tree and each row is identified, so the tree or row a question asks about is highlighted, and the oranges on each tree are counted from the camera views. The apples are counted on a row of apple trees from the Fuji-SfM dataset.</p>
           <window.Questions qs={ORCHARD_QS} />
         </div>
       </div>

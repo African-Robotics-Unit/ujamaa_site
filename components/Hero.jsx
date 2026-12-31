@@ -57,7 +57,7 @@ function Nav() {
     </header>);
 }
 
-// Hero: the rotating point diagram of a citrus orchard model (CitrusFarm dataset) opens the page at the top, then the
+// Hero: the fly-through of the 3D model of a citrus orchard (CitrusFarm dataset) opens the page at the top, then the
 // eyebrow, headline, lede and the live-app button, then two phone loops beside the robot loop, then the meta
 // grid. Under 760 px the loops move up to sit under the headline (site.css). The headline and the lede are set word
 // for word as Paul approved them.
@@ -99,7 +99,7 @@ function Hero() {
         <div className="mono">Host lab<span>UCT African Robotics Unit</span></div>
         <div className="mono">Member of<span><a href="https://www.aicfoodsecurity.org" target="_blank" rel="noopener noreferrer">AI Collaborative: Food Security</a></span></div>
         <div className="mono">Surveys<span>Smallholder plots in Kenya · Blueberry shade tunnels, Western Cape, South Africa · Citrus orchards, California, USA, recorded by UC Riverside (<a href="#data-credits">CitrusFarm dataset</a>) · Apple orchard row (<a href="#data-credits">Fuji-SfM dataset</a>)</span></div>
-        <div className="mono">Status<span>Live app opening soon · code release to follow</span></div>
+        <div className="mono">Live app<span><a href="https://live.ujamaa.ai/app/">live.ujamaa.ai</a></span></div>
       </div>
     </section>);
 }
