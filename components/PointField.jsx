@@ -1,14 +1,18 @@
 // Hero fly-through of the 3D model of a citrus orchard in California (CitrusFarm dataset, UC Riverside), drawn through
 // one pinhole camera. The model is made of soft, coloured, oriented ellipsoids, and the page draws each of them as the
 // ellipse it projects to on a WebGL2 canvas (the drawing section below). The loop:
-//   orbit      5 s       the camera circles the orchard at 6 degrees per second; one tree is tinted gold and the rest
-//                        of its row brighter than the other rows, with mono tags TREE and ROW on leader marks. The
-//                        orbit opens on the points of the model drawn as dots, and from 0.8 s the model's ellipses
-//                        build up on top of the dots from coarse to fine (the build-up section below)
-//   fly-in     3 s       the camera flies down a smooth path into the lane and ends at the pose of the first trained
+//   orbit      8 s       the camera circles the orchard at 3.75 degrees per second; one tree is tinted gold and the
+//                        rest of its row brighter than the other rows. A graph over the model joins each tree to its
+//                        row and each row to the orchard, on three height layers, and builds up from the trees (the
+//                        graph section below); mono tags TREE, ROW and ORCHARD sit on the gold path of the graph. The
+//                        orbit opens on the points of the model drawn as dots, and from 1.3 s the model's ellipses
+//                        build up on top of the dots from coarse to fine (the build-up section below). The graph
+//                        builds from 0.5 s and is complete at 6.2 s, and all its levels hold together until the
+//                        fly-in at 8 s
+//   fly-in     3.5 s     the camera flies down a smooth path into the lane and ends at the pose of the first trained
 //                        camera of the run; on the way it looks at a point that slides from the orbit look point to
 //                        8 units ahead of that camera, and over the last 0.6 s it turns onto that camera's rotation.
-//                        The build-up completes 0.5 s into the fly-in
+//                        The build-up completes at 7 s of the orbit, 1 s before the fly-in
 //   render    26.125 s   the model cross-fades in 0.8 s into assets/citrus-fly.mp4, which starts at its first frame and
 //                        plays to its end; while the model shows it follows the pose of the run frame on screen
 //     run     22 s       the model seen from the robot's path. The video holds three trained views for 3.5 s each. At
@@ -20,14 +24,15 @@
 //                        sides, PHOTOGRAPH at the bottom left and 3D MODEL at the bottom right, and each one shows
 //                        only while the line is clear of it
 //   back       0.8 s     the model cross-fades back in over the photograph, at the pose of the same camera
-//   fly-out    4.5 s     the camera backs up the lane, rises and swings out to the orbit, its look point sliding back
-//                        to the orbit look point. From 0.4 s the build-up runs in reverse, finest elements first, and
-//                        the dots return, so the loop ends on the dots at the orbit pose where it starts
-// One loop lasts 39.425 s, and every loop sweeps the same 30-degree orbit arc on the side of the orchard where the run
+//   fly-out    6 s       the camera backs up the lane, rises and swings out to the orbit, its look point sliding back
+//                        to the orbit look point. From 0.55 s the build-up runs in reverse, finest elements first, and
+//                        the dots return; the graph comes back at 3.05 s and leaves in reverse from 3.85 s to 5.75 s,
+//                        so the loop ends on the dots with no graph at the orbit pose where it starts
+// One loop lasts 44.425 s, and every loop sweeps the same 30-degree orbit arc on the side of the orchard where the run
 // starts. If the video cannot play when a fly-in is due, the orbit carries on and the fly-in is tried again every
 // PF_WAIT s, from the orbit pose of that moment.
 // Each view of the model in the video is a render at a trained camera, and the tail ends on the photograph that the
-// last of those cameras took. The video loads 0.5 s into the first orbit. The loop pauses off screen and in a hidden
+// last of those cameras took. The video loads 0.8 s into the first orbit. The loop pauses off screen and in a hidden
 // tab, and runs at 24 fps under 760 px and 30 fps above.
 //
 // Drawing. assets/citrus_a_model.bin holds 300,000 elements of the model, 32 bytes each, in an order that serves the
@@ -63,26 +68,46 @@
 // U reaches 1), and over the next PF_B_EL s of the build it fades in and grows from 30 % to full size, both by the
 // smooth step; in the reverse it fades and shrinks over the same span of U. The dots of the points file fade by the
 // smooth step of U, so they are gone when the detail is complete. The gold tree and its row keep their tint as their
-// elements appear. Final values, set by eye at 1440 and 390 px: PF_B_ON 0.8 s, PF_B_FULL 5.5 s, PF_B_OFF0 0.4 s,
-// PF_B_OFF1 4.5 s, PF_B_EL 0.25 s, PF_B_POW 1.5. The orbit then shows the dots alone to 0.8 s, the largest soft
-// elements from 1 s, the trees, rows and lanes as coarse shapes at 2 s (U 0.26, 13 % of the elements), most of the
-// model at 3 s (U 0.47, 32 %) and the finest elements filling in until 5.5 s, 0.5 s into the fly-in. The fly-out keeps
-// the full model for its first 0.4 s, thins from the finest elements on the way up and ends on the dots at the orbit
-// pose, which the next loop opens on. Elements that arrive after their turn fade in over PF_G_IN s from their arrival,
+// elements appear. Final values: PF_B_ON 1.3 s, PF_B_FULL 7 s, PF_B_OFF0 0.55 s, PF_B_OFF1 6 s, PF_B_EL 0.3 s,
+// PF_B_POW 1.5. The orbit then shows the dots alone to 1.3 s, the largest soft elements from 1.6 s, the trees, rows
+// and lanes as coarse shapes at 2.8 s (U 0.26, 13 % of the elements), most of the model at 4 s (U 0.47, 33 %) and the
+// finest elements filling in until 7 s, 1 s before the fly-in. The fly-out keeps the full model for its first 0.55 s,
+// thins from the finest elements on the way up and ends on the dots at the orbit pose, which the next loop opens on.
+// Elements that arrive after their turn fade in over PF_G_IN s from their arrival,
 // for the first request and the second alike, and elements not yet due stay hidden until their turn. While the build
 // shows part of the model, the elements of the second request take their place among the first request's elements by
 // footprint and the first request's ranks stay as they are; the ranks over the joined set replace them at the next
 // moment the build shows all of the model or none of it, so the switch changes nothing on screen. Phones build over
 // their first 100,000 elements on the same clock.
 //
+// Graph. assets/citrus_a_graph.json (4 kB) holds the Citrus A plant records in the frame of the points file: rows
+// [{id, trees}] and trees [{id, row, x, y, z}], each tree's centre on the ground and its canopy top (95th percentile of
+// the points within 1.5 units of the centre). The trees within PF_GRAPH_R of the orbit centre join the graph (25 trees
+// in 5 rows), and pfGraphBuild places three layers: a node above each tree at height PF_GZ_TREE (4.0; the tallest canopy
+// top is 3.32) with a faint dotted drop line to its canopy top, a node above the middle of each row PF_GZ_ROW (4.0)
+// higher, joined to its tree nodes, and one orchard node PF_GZ_ORCH (3.5) higher again above the mean of the row
+// nodes, joined to every row node. The gold path runs from the orchard node to the row node of the gold tree's row and
+// on to the node of the record tree nearest the gold tree of pfAnalyse (tree 163 of row 20, 0.5 units from it). The
+// graph draws on a third canvas above the ellipses with the view's projection: warm white (243, 241, 234) dotted
+// edges 1.3 px wide (1.1 under 760 px), nodes of radius 2.3, 3.3 and 4.2 px (1.9, 2.7 and 3.4) with a dark rim, the
+// gold path in gold (254, 178, 79) 1.8 px wide (1.5) on top, and alpha falling by up to 0.45 from the near to the far
+// side of the orbit disc. The canopies sit below the tree layer, so nothing in the model covers the graph. Build-up:
+// the tree nodes and their drop lines from orbit time 0.5 s, the row nodes and their edges from 2.4 s, the orchard node
+// and its edges from 4.3 s and the gold path from 5.6 s, each over PF_GT_IN (0.6 s), so the whole graph holds from
+// 6.2 s to the fly-in at 8 s; the fly-in fades the graph over its first 0.4 s with the tags. The orbit lens leaves
+// room above the orchard for the layers: its focal length is PF_ORBIT_ZOOM (0.75) of the size that fits PF_R_OUT in
+// the box and its principal point sits at PF_ORBIT_OY (0.6) of the box height; the camera path is unchanged. The
+// tags stand to the right of their nodes on short level leaders, each from the moment its level is half in.
+//
 // Fallbacks. The points file (360 kB) arrives first and the loop starts with the points drawn as dots on the 2D canvas:
 // warm white by alpha level, the gold tree, its row brighter, under 760 px the first 15,000 points, and the row-axis
-// dots. The page starts a throwaway WebGL2 context before it asks for the ellipse file, and keeps the dots for the page
+// dots, with the graph above them. The page starts a throwaway WebGL2 context before it asks for the ellipse file, and keeps the dots for the page
 // view, with the file never fetched, when that context fails. The dots also stay for the page view when the shaders
 // fail, when the first request for the ellipse file fails twice or has not arrived 8 s after the page asked for it
 // (PF_G_WAIT; the second request has no time limit and a failed one leaves the first 100,000 in use), and under reduced
-// motion; while a WebGL context is lost the dots and the 2D row-axis dots come back. Under reduced motion the page
-// draws one still frame of the orbit as dots, the video and the ellipse file stay unloaded and no card or chip shows.
+// motion; while a WebGL context is lost the dots and the 2D row-axis dots come back. The graph draws over the dots as it
+// draws over the ellipses. Under reduced motion the page draws one still frame of the orbit as dots with the full graph
+// and the three tags, the video and the ellipse file stay unloaded and no card or chip shows.
 // If the points file fails twice, or has not arrived after 8 s, the box shows the first frame of the run
 // (assets/citrus-fly-first.jpg, class pf--still).
 // Debug hook: ?pf_t=<seconds> freezes the loop at that time, with the video seeked to the same moment, the card and
@@ -90,7 +115,8 @@
 // no time limit, draws the frame again when each request arrives and uses the ranks over the whole set. It works with
 // headless Chrome --virtual-time-budget screenshots and with servers that lack Range requests. The box carries
 // data-pf-phase, data-pf-frame (run frame), data-pf-card, data-pf-tail (tail phase and line column), data-pf-chips,
-// data-pf-draw (ellipses and their count, or points) and data-pf-build (the build state U) for checks.
+// data-pf-draw (ellipses and their count, or points), data-pf-build (the build state U) and data-pf-graph (the graph:
+// trees, rows, gold tree and its row) for checks.
 //
 // assets/citrus_a_points.bin: one JSON header line (n, scale, axes "x across rows, y along rows, z up"), then
 // n x 3 int16 xyz (value / 32767 x scale, z >= 0), then n x 3 uint8 rgb. The ground points gather in lanes between the
@@ -99,29 +125,28 @@
 
 const PF_SMALL_W = 760;
 const PF_SMALL_N = 15000;
-const PF_OMEGA = 2 * Math.PI / 60;   // orbit rate in rad/s: one turn in 60 s
+const PF_OMEGA = 2 * Math.PI / 96;   // orbit rate in rad/s: one turn in 96 s, so the 8 s orbit sweeps 30 degrees
 const PF_PITCH = 0.3;                // the orbit camera looks down about 17 degrees
 const PF_DIST = 60;                  // orbit camera distance in model units
 const PF_LOOK_Z = 1.2;               // the orbit camera looks at this height above the orbit centre
 const PF_R_IN = 15, PF_R_OUT = 22;   // in the orbit, points fade out between these distances from the orbit centre
-const PF_T_ORBIT = 5, PF_T_FLY_IN = 3, PF_T_FLY_OUT = 4.5, PF_T_XF = 0.8;   // seconds: orbit leg, flights, each cross-fade
+const PF_T_ORBIT = 8, PF_T_FLY_IN = 3.5, PF_T_FLY_OUT = 6, PF_T_XF = 0.8;   // seconds: orbit leg, flights, each cross-fade
 const PF_T_TURN = 0.6;               // seconds at the run end of each flight in which the camera turns onto the run rotation
 const PF_AHEAD = 8;                  // the run look point and the far-fade centre sit this far ahead of the run camera
-const PF_T_LOAD = 0.5;               // the video loads this far into the first orbit
+const PF_T_LOAD = 0.8;               // the video loads this far into the first orbit
 const PF_WAIT = 0.5;                 // seconds between fly-in tries while the video is not ready
 const PF_STALL = 1.5;                // seconds without video progress in the render leg before the points take over
 const PF_NEAR = 0.3;                 // points nearer the camera than this are skipped; they fade in up to PF_NEAR_FULL
 const PF_NEAR_FULL = 1.6;
 const PF_Z_MAX = 4.5;                // two thin columns of points up to 12.5 high at the west edge stay out of the drawing
-const PF_TAG_GAP = 80, PF_TAG_GAP_ON = 96;   // px: the ROW tag hides when its anchor comes this near the TREE anchor
 const PF_VIDEO = 'assets/citrus-fly.mp4';
 const PF_GAUSS = 'assets/citrus_a_model.bin';   // the ellipse file (the drawing section of the header)
 const PF_SMALL_G = 100000;           // the first request asks for the first 100,000 ellipses; phones keep them
 const PF_G_WAIT = 8;                 // seconds the page waits for the first request before it keeps the dots
 const PF_G_IN = 0.6;                 // seconds over which elements that arrive after their turn fade in
-const PF_B_ON = 0.8, PF_B_FULL = 5.5;     // orbit seconds (counted on through the fly-in) of the build-up
-const PF_B_OFF0 = 0.4, PF_B_OFF1 = 4.5;   // fly-out seconds of the reverse build-up
-const PF_B_EL = 0.25;                // seconds over which each element fades in and grows from 30 % to full size
+const PF_B_ON = 1.3, PF_B_FULL = 7;       // orbit seconds (counted on through the fly-in) of the build-up
+const PF_B_OFF0 = 0.55, PF_B_OFF1 = 6;    // fly-out seconds of the reverse build-up
+const PF_B_EL = 0.3;                 // seconds over which each element fades in and grows from 30 % to full size
 const PF_B_POW = 1.5;                // the share of elements shown at build state U is U^PF_B_POW
 const PF_AXIS_S = 0.03;              // scale of the row-axis elements in model units
 const PF_AXIS_BIAS = 1;              // row-axis sort bias: full from depth 40 on, times d / 40 nearer (pfgSort)
@@ -129,6 +154,19 @@ const PF_G_DEPTH = 0.35;             // the orbit dims the far side of the orcha
 const PF_G_ROW = 1.2;                // the orbit brightens the colour of the gold tree's row by this factor
 const PF_TREE_R = 2.5;               // the gold tree: points and ellipses within this ground distance of its centre
 const PF_ROW_HALF = 2.6;             // its row: canopy within this distance across the rows (x) of the tree centre
+// the graph over the orbit (the graph section of the header)
+const PF_GRAPH = 'assets/citrus_a_graph.json';
+const PF_GRAPH_R = 18.5;             // trees within this ground distance of the orbit centre join the graph
+const PF_GZ_TREE = 4.0;              // height of the tree layer; the tallest canopy top in the file is 3.32
+const PF_GZ_ROW = 4.0;               // the row layer sits this far above the tree layer
+const PF_GZ_ORCH = 3.5;              // the orchard node sits this far above the row layer
+const PF_ORBIT_ZOOM = 0.75;          // the orbit lens: this share of the focal length that fits PF_R_OUT in the box
+const PF_ORBIT_OY = 0.6;             // the orbit principal point: this share of the box height from the top
+const PF_GT = [0.5, 2.4, 4.3, 5.6];  // orbit seconds at which the tree nodes, the rows, the orchard and the gold path start
+const PF_GT_IN = 0.6;                // seconds over which each level of the graph appears
+const PF_GT_FLY = 0.4;               // fly-in seconds over which the graph fades, with the tags
+const PF_GT_BACK0 = 3.05, PF_GT_BACK1 = 3.75; // fly-out seconds over which the full graph comes back, once its nodes are in the box
+const PF_GT_OUT0 = 3.85, PF_GT_OUT1 = 5.75;   // fly-out seconds over which the graph leaves, gold path first
 
 // The run: renders of the model at trained views along the lane between the tree rows at x = 6.1 and x = 12.6,
 // in assets/citrus-fly.mp4 (1280 x 720, 24 fps; PF_VSEG and PF_TAIL below map each video frame to its run frame) and
@@ -299,10 +337,10 @@ PF_TAIL.forEach(([ph, n]) => {
 });
 const PF_N_VIDEO = PF_VMAP.length;                                             // 627 video frames
 const PF_T_VIDEO = PF_N_VIDEO / PF_VFPS;                                       // 26.125 s
-const PF_T_IN = PF_T_ORBIT + PF_T_FLY_IN;                                      // 8 s: the render starts
-const PF_T_BACK = PF_T_IN + PF_T_VIDEO;                                        // 34.125 s: the cross-fade back starts
-const PF_T_OUT = PF_T_BACK + PF_T_XF;                                          // 34.925 s: the fly-out starts
-const PF_PERIOD = PF_T_OUT + PF_T_FLY_OUT;                                     // 39.425 s
+const PF_T_IN = PF_T_ORBIT + PF_T_FLY_IN;                                      // 11.5 s: the render starts
+const PF_T_BACK = PF_T_IN + PF_T_VIDEO;                                        // 37.625 s: the cross-fade back starts
+const PF_T_OUT = PF_T_BACK + PF_T_XF;                                          // 38.425 s: the fly-out starts
+const PF_PERIOD = PF_T_OUT + PF_T_FLY_OUT;                                     // 44.425 s
 
 // The tail at video time t: its phase and the line column of the video frame on screen; null before the tail
 function pfTailAt(t) {
@@ -534,6 +572,37 @@ function pfAnalyse(P, laneX) {
     treeAnchor: [tx, ty, pfTopZ(P, tx, ty, 2.5) + 0.15],
     rowAnchor: rowAt,
   };
+}
+
+// ---- the graph (the graph section of the header) ----------------------------------------------------------------------
+// The trees of the graph file within PF_GRAPH_R of the orbit centre, each with its node on the tree layer above its
+// centre and its canopy top; one node per row above the middle of the row's trees in the graph, on the row layer; the
+// orchard node above the mean of the row nodes, on the top layer; and the gold path, from the orchard node to the row
+// node of the gold tree's row and the node of the record tree nearest the gold tree (pfAnalyse)
+function pfGraphBuild(data, A) {
+  const zt = PF_GZ_TREE, zr = zt + PF_GZ_ROW, zo = zr + PF_GZ_ORCH;
+  const byRow = new Map();
+  (data.trees || []).forEach(t => {
+    if (Math.hypot(t.x - A.cx, t.y - A.cy) >= PF_GRAPH_R) return;
+    if (!byRow.has(t.row)) byRow.set(t.row, []);
+    byRow.get(t.row).push(t);
+  });
+  if (!byRow.size) return null;
+  const rows = [];
+  let gold = null, gd = Infinity;
+  byRow.forEach((ts, id) => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    ts.forEach(t => { x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); y0 = Math.min(y0, t.y); y1 = Math.max(y1, t.y); });
+    const row = { id, p: [(x0 + x1) / 2, (y0 + y1) / 2, zr], trees: ts.map(t => ({ id: t.id, p: [t.x, t.y, zt], top: [t.x, t.y, t.z] })) };
+    row.trees.forEach(t => {
+      const d = Math.hypot(t.p[0] - A.tx, t.p[1] - A.ty);
+      if (d < gd) { gd = d; gold = { row, tree: t }; }
+    });
+    rows.push(row);
+  });
+  const orch = [rows.reduce((s, r) => s + r.p[0], 0) / rows.length, rows.reduce((s, r) => s + r.p[1], 0) / rows.length, zo];
+  const n = rows.reduce((s, r) => s + r.trees.length, 0);
+  return { rows, orch, gold: gd < 1.5 ? gold : null, n };
 }
 
 // ---- the build-up order (the build-up section of the header) ------------------------------------------------------
@@ -1105,9 +1174,11 @@ function PointField() {
   const boxRef = React.useRef(null);
   const canvasRef = React.useRef(null);
   const glRef = React.useRef(null);
+  const graphRef = React.useRef(null);
   const videoRef = React.useRef(null);
   const treeTagRef = React.useRef(null);
   const rowTagRef = React.useRef(null);
+  const orchTagRef = React.useRef(null);
   const cardRef = React.useRef(null);
   const cardLangRef = React.useRef(null);
   const cardTypedRef = React.useRef(null);
@@ -1119,10 +1190,13 @@ function PointField() {
   React.useEffect(() => {
     const box = boxRef.current, canvas = canvasRef.current, video = videoRef.current, glCanvas = glRef.current;
     const ctx = canvas.getContext('2d');
+    const gCanvas = graphRef.current, gctx = gCanvas.getContext('2d');
     const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     const fixT = parseFloat(new URLSearchParams(window.location.search).get('pf_t'));
     const frozen = isFinite(fixT);
     let P = null, A = null, drawN = 0, small = window.innerWidth < PF_SMALL_W;
+    // the graph file once it has arrived, and the graph built from it and the points (pfGraphBuild)
+    let graphData = null, GR = null;
     let DX = null, DY = null, DZ = null, DA = null, DT = null, DO = null, DL = null;
     let W = 0, H = 0, raf = 0, last = 0, visible = false, dead = false;
     let px = null, py = null, ps = null, pl = null, order = null, ptsN = 0;
@@ -1150,7 +1224,7 @@ function PointField() {
     while (headN - head0 > Math.PI) headN -= 2 * Math.PI;
     while (headN - head0 < -Math.PI) headN += 2 * Math.PI;
     // The orbit leg runs from TH_A to TH_A + 30 degrees. TH_A splits the turning evenly between the two flights: the
-    // fly-in turns from the orbit heading at 5 s to the first camera's heading, the fly-out from the last camera's
+    // fly-in turns from the orbit heading at 8 s to the first camera's heading, the fly-out from the last camera's
     // heading to the orbit heading at TH_A, by the same angle.
     const TH_A = 0.5 * (head0 + headN - PF_OMEGA * PF_T_ORBIT);
     const TH_STILL = TH_A + PF_OMEGA * PF_T_ORBIT * 0.5;
@@ -1168,7 +1242,7 @@ function PointField() {
     // sets the run frame and the card
     const tl = { phase: 'orbit', t: 0, orbitLen: PF_T_ORBIT, path: null, frame: 0, ended: false, vt: -1, still: 0, mt: 0 };
     let videoBad = false, videoAsked = false, primed = false, vfc = 0, mediaT = 0, vfcSeen = false;
-    const tagOn = { tree: false, row: false };
+    const tagOn = { tree: false, row: false, orch: false };
     // the card on screen (-1 none), its typed length, and the card state kept when a stall hands over to the points
     let cardI = -1, cardN = -1, cardBack = null;
     // the chip cue times for the current box size (null until measured), the chip opacities on screen and the chip
@@ -1195,17 +1269,19 @@ function PointField() {
     function resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       W = box.clientWidth; H = box.clientHeight;
-      canvas.width = Math.max(1, Math.round(W * dpr));
-      canvas.height = Math.max(1, Math.round(H * dpr));
+      canvas.width = gCanvas.width = Math.max(1, Math.round(W * dpr));
+      canvas.height = gCanvas.height = Math.max(1, Math.round(H * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const nowSmall = window.innerWidth < PF_SMALL_W;
       if (nowSmall !== small) {
         small = nowSmall;
         if (P) sizeBuffers();
       }
-      // orbit lens, as before: focal length F, principal point (opx, opy), points 1.5 (1.2) px at the orbit distance
-      lens.F = Math.min(W * (small ? 0.8 : 0.54), H * (small ? 1.25 : 1.4)) * PF_DIST / PF_R_OUT;
-      lens.opx = W / 2; lens.opy = H * (small ? 0.47 : 0.45);
+      // orbit lens: focal length F at PF_ORBIT_ZOOM of the size that fits PF_R_OUT, principal point (opx, opy) low in
+      // the box so the graph layers fit above the orchard, points 1.5 (1.2) px at the orbit distance
+      lens.F = Math.min(W * (small ? 0.8 : 0.54), H * (small ? 1.25 : 1.4)) * PF_DIST / PF_R_OUT * PF_ORBIT_ZOOM;
+      lens.opx = W / 2; lens.opy = H * PF_ORBIT_OY;
       lens.kw = (small ? 1.2 : 1.5) * PF_DIST / lens.F;
       lens.smax = small ? 2.6 : 3.4;
       // video lens: object-fit: cover scales the 1280 x 720 frame by s and centres it, and the intrinsics follow
@@ -1277,24 +1353,116 @@ function PointField() {
       return [ox + fx * (R[0] * dx + R[1] * dy + R[2] * dz) / zc, oy + fy * (R[3] * dx + R[4] * dy + R[5] * dz) / zc];
     }
 
-    // Tags show only in the orbit, each while its anchor projects inside the box margins. The ROW tag also hides while
-    // its anchor is within PF_TAG_GAP px of the TREE anchor and shows again past PF_TAG_GAP_ON px, so on the full turns
-    // of an orbit that waits for the video the two labels never overlap.
-    const inBox = (s) => !!s && s[0] >= 10 && s[0] <= W - 64 && s[1] >= (small ? 56 : 66) && s[1] <= H - 10;
+    // ---- the graph and the tags ----------------------------------------------------------------------------------------
+    // The level strengths of the graph at this moment, [tree nodes, rows, orchard, gold path], each 0 to 1: in the orbit
+    // each level rises over PF_GT_IN s from its time in PF_GT; the fly-in fades the whole graph over PF_GT_FLY s; the
+    // fly-out brings the full graph back over PF_GT_BACK0 to PF_GT_BACK1 s and runs the clock down to 0 over PF_GT_OUT0
+    // to PF_GT_OUT1 s, so the levels leave in reverse and the loop ends with no graph, as the orbit starts. Reduced
+    // motion shows the full graph.
+    function graphLevels() {
+      const ph = tl.phase, full = PF_GT[3] + PF_GT_IN;
+      let g = full, k = 1;
+      if (reduced()) g = full;
+      else if (ph === 'orbit') g = tl.t;
+      else if (ph === 'flyin') k = 1 - pfSmooth(tl.t / PF_GT_FLY);
+      else if (ph === 'flyout') {
+        g = full * Math.min(1, Math.max(0, (PF_GT_OUT1 - tl.t) / (PF_GT_OUT1 - PF_GT_OUT0)));
+        k = pfSmooth((tl.t - PF_GT_BACK0) / (PF_GT_BACK1 - PF_GT_BACK0));
+      } else k = 0;
+      return PF_GT.map(t0 => k * pfSmooth((g - t0) / PF_GT_IN));
+    }
+
+    // Draws the graph on the canvas above the ellipses with the view's projection: dotted warm-white edges from each row
+    // node to its tree nodes and from the orchard node to each row node, a faint dotted drop line from each tree node to
+    // its canopy top, small nodes with a dark rim, and the gold path on top. Alpha falls with view depth as the dots do
+    // (by up to 0.45 from the near to the far side of the orbit disc). Returns the screen points of the three tag anchors.
+    const G_WHITE = '243, 241, 234', G_GOLD = '254, 178, 79';
+    function drawGraph(cam, fx, fy, ox, oy, dn, ds, lv) {
+      gctx.clearRect(0, 0, W, H);
+      if (!GR || !lv || (lv[0] < 0.004 && lv[1] < 0.004)) return null;
+      const C = cam.C, R = cam.R;
+      const pj = (p) => {
+        const dx = p[0] - C[0], dy = p[1] - C[1], dz = p[2] - C[2];
+        const zc = R[6] * dx + R[7] * dy + R[8] * dz;
+        if (zc < 2) return null;
+        let t = (zc - dn) / ds; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const sx = ox + fx * (R[0] * dx + R[1] * dy + R[2] * dz) / zc, sy = oy + fy * (R[3] * dx + R[4] * dy + R[5] * dz) / zc;
+        // a point within 16 px of the box edge fades out, so a node leaving the box on the fly-out takes its edges with it
+        const m = Math.min(sx, W - sx, sy, H - sy), e = m <= 0 ? 0 : m >= 16 ? 1 : m / 16;
+        return [sx, sy, (1 - 0.45 * t) * e];
+      };
+      const lw = small ? 1.1 : 1.3, rT = small ? 1.9 : 2.3, rR = small ? 2.7 : 3.3, rO = small ? 3.4 : 4.2;
+      const so = pj(GR.orch), rows = GR.rows.map(r => ({ r, s: pj(r.p), t: r.trees.map(t => ({ s: pj(t.p), b: pj(t.top) })) }));
+      const line = (a, b, rgb, al) => {
+        if (!a || !b || al < 0.01) return;
+        gctx.strokeStyle = `rgba(${rgb}, ${al.toFixed(3)})`;
+        gctx.beginPath(); gctx.moveTo(a[0], a[1]); gctx.lineTo(b[0], b[1]); gctx.stroke();
+      };
+      const dot = (a, r, rgb, al) => {
+        if (!a || al < 0.01) return;
+        gctx.beginPath(); gctx.arc(a[0], a[1], r, 0, 2 * Math.PI);
+        gctx.fillStyle = `rgba(${rgb}, ${al.toFixed(3)})`; gctx.fill();
+        gctx.lineWidth = 1; gctx.strokeStyle = `rgba(10, 10, 9, ${(0.75 * al).toFixed(3)})`; gctx.stroke();
+      };
+      gctx.lineCap = 'round';
+      gctx.lineWidth = lw;
+      gctx.setLineDash([0.01, small ? 3 : 3.4]);
+      // drop lines and row edges come with the tree nodes and the rows; the orchard edges with the orchard node
+      rows.forEach(o => o.t.forEach(t => { if (t.s && t.b) line(t.s, t.b, G_WHITE, 0.4 * lv[0] * t.s[2]); }));
+      rows.forEach(o => o.t.forEach(t => { if (o.s && t.s) line(o.s, t.s, G_WHITE, 0.7 * lv[1] * Math.min(o.s[2], t.s[2])); }));
+      rows.forEach(o => { if (so && o.s) line(so, o.s, G_WHITE, 0.8 * lv[2] * Math.min(so[2], o.s[2])); });
+      gctx.setLineDash([]);
+      rows.forEach(o => o.t.forEach(t => dot(t.s, rT, G_WHITE, 0.95 * lv[0] * (t.s ? t.s[2] : 0))));
+      rows.forEach(o => dot(o.s, rR, G_WHITE, lv[1] * (o.s ? o.s[2] : 0)));
+      dot(so, rO, G_WHITE, lv[2]);
+      let gt = null, gr = null;
+      if (GR.gold) {
+        const go = rows.find(o => o.r === GR.gold.row), gi = GR.gold.row.trees.indexOf(GR.gold.tree);
+        gr = go.s; gt = go.t[gi].s;
+        if (lv[3] > 0.004) {
+          gctx.lineWidth = small ? 1.5 : 1.8;
+          line(so, gr, G_GOLD, 0.95 * lv[3]);
+          line(gr, gt, G_GOLD, 0.95 * lv[3]);
+          dot(gt, rT + 0.8, G_GOLD, lv[3]);
+          dot(gr, rR + 0.6, G_GOLD, lv[3]);
+          dot(so, rO + 0.4, G_GOLD, lv[3]);
+        }
+      }
+      return { tree: gt, row: gr, orch: so };
+    }
+
+    // Tags show in the orbit (and on the reduced-motion still): TREE on the gold tree's node, ROW on its row node and
+    // ORCHARD on the orchard node, each once its level of the graph is half in and while its label lies inside the box.
+    // A label that would come within 2 px of a label already placed hides (TREE first, then ROW, then ORCHARD) and
+    // shows again once it is 5 px clear, so the labels never overlap. Without the graph file the TREE and ROW tags take
+    // the anchors of pfAnalyse.
+    const TAGS = [['tree', treeTagRef, 0], ['row', rowTagRef, 1], ['orch', orchTagRef, 2]];
+    function labelRect(el, s) {
+      const l = el.querySelector('.pf__label');
+      return [s[0] + l.offsetLeft, s[1] + l.offsetTop, l.offsetWidth, l.offsetHeight];
+    }
     function setTag(el, s, on) {
       if (!el) return;
       if (on) { el.style.transform = `translate(${s[0].toFixed(1)}px, ${s[1].toFixed(1)}px)`; el.classList.add('is-on'); }
       else el.classList.remove('is-on');
     }
-    function placeTags(cam, fx, fy, ox, oy, show) {
-      const st = show ? project(cam, fx, fy, ox, oy, A.treeAnchor) : null;
-      const sr = show ? project(cam, fx, fy, ox, oy, A.rowAnchor) : null;
-      const treeOn = inBox(st);
-      let rowOn = inBox(sr);
-      if (rowOn && st) rowOn = Math.hypot(sr[0] - st[0], sr[1] - st[1]) > (tagOn.row ? PF_TAG_GAP : PF_TAG_GAP_ON);
-      tagOn.tree = treeOn; tagOn.row = rowOn;
-      setTag(treeTagRef.current, st, treeOn);
-      setTag(rowTagRef.current, sr, rowOn);
+    function placeTags(cam, fx, fy, ox, oy, show, anchors, lv) {
+      const placed = [];
+      TAGS.forEach(([key, ref, li]) => {
+        const el = ref.current;
+        let s = null;
+        if (show && anchors) s = lv[li] > 0.5 ? anchors[key] : null;
+        else if (show && !GR && key !== 'orch') s = project(cam, fx, fy, ox, oy, key === 'tree' ? A.treeAnchor : A.rowAnchor);
+        let on = false;
+        if (el && s) {
+          const r = labelRect(el, s), pad = tagOn[key] ? 2 : 5;
+          on = r[0] >= 4 && r[0] + r[2] <= W - 4 && r[1] >= 4 && r[1] + r[3] <= H - 4 &&
+            placed.every(q => r[0] > q[0] + q[2] + pad || q[0] > r[0] + r[2] + pad || r[1] > q[1] + q[3] + pad || q[1] > r[1] + r[3] + pad);
+          if (on) placed.push(r);
+        }
+        tagOn[key] = on;
+        setTag(el, s, on);
+      });
     }
 
     // The arrival fade of a request that arrived at t0 (performance.now() ms): 0 to 1 over PF_G_IN s; 1 under ?pf_t
@@ -1406,7 +1574,8 @@ function PointField() {
         }
         ctx.fill();
       }
-      placeTags(cam, fx, fy, ox, oy, tl.phase === 'orbit');
+      const lv = graphLevels(), anchors = drawGraph(cam, fx, fy, ox, oy, dn, ds, lv);
+      placeTags(cam, fx, fy, ox, oy, tl.phase === 'orbit', anchors, lv);
       return drew;
     }
 
@@ -1496,12 +1665,12 @@ function PointField() {
       canvas.style.opacity = (1 - vo).toFixed(3);
       box.setAttribute('data-pf-phase', tl.phase);
       box.setAttribute('data-pf-frame', String(tl.frame));
+      gCanvas.style.opacity = (1 - vo).toFixed(3);
       let go = 0;
       if (vo < 0.999) go = draw(pose()) ? 1 - vo : 0;
       else {
-        tagOn.tree = tagOn.row = false;
-        treeTagRef.current && treeTagRef.current.classList.remove('is-on');
-        rowTagRef.current && rowTagRef.current.classList.remove('is-on');
+        gctx.clearRect(0, 0, W, H);
+        TAGS.forEach(([key, ref]) => { tagOn[key] = false; ref.current && ref.current.classList.remove('is-on'); });
       }
       // the ellipse canvas sits above the 2D canvas and takes the same cross-fades with the video
       go = Math.round(go * 1000) / 1000;
@@ -1699,6 +1868,7 @@ function PointField() {
           if (dead) return;
           P = pfParse(buf);
           A = pfAnalyse(P, laneX);
+          if (graphData) makeGraph();
           sizeBuffers();
           clearTimeout(stillTimer);
           showStill(false);
@@ -1717,6 +1887,20 @@ function PointField() {
           if (++tries < 2) setTimeout(loadPoints, 2000);
           else { clearTimeout(stillTimer); showStill(true); }
         });
+    }
+
+    // The graph file: one retry 2 s after a failure; without it the orbit keeps the TREE and ROW tags on the anchors of
+    // pfAnalyse and draws no graph
+    let gTries = 0;
+    function makeGraph() {
+      GR = pfGraphBuild(graphData, A);
+      box.setAttribute('data-pf-graph', GR ? `trees ${GR.n} rows ${GR.rows.length}${GR.gold ? ' gold ' + GR.gold.tree.id + ' row ' + GR.gold.row.id : ''}` : 'none');
+    }
+    function loadGraph() {
+      fetch(PF_GRAPH)
+        .then(r => { if (!r.ok) throw new Error('graph ' + r.status); return r.json(); })
+        .then(d => { if (dead) return; graphData = d; if (A) { makeGraph(); render(); } })
+        .catch(() => { if (!dead && ++gTries < 2) setTimeout(loadGraph, 2000); });
     }
 
     // The ellipse file: asked for at mount, or when reduced motion is switched off, once a throwaway WebGL2 context has
@@ -1863,7 +2047,9 @@ function PointField() {
     }
 
     box.setAttribute('data-pf-draw', 'points');
+    box.setAttribute('data-pf-graph', '');
     loadPoints();
+    loadGraph();
     askGauss();
 
     return () => {
@@ -1892,13 +2078,17 @@ function PointField() {
         <video className="pf__video" ref={videoRef} muted playsInline preload="auto"
                aria-hidden="true" tabIndex={-1} disablePictureInPicture></video>
         <canvas ref={canvasRef} role="img"
-                aria-label="The 3D model of a citrus orchard in California, a flight along one lane of the model with questions answered and highlighted, and the robot's photograph of the same view"></canvas>
+                aria-label="The 3D model of a citrus orchard in California, turning with a graph over it that joins each tree to its row and each row to the orchard, then a flight along one lane of the model with questions answered and highlighted, and the robot's photograph of the same view"></canvas>
         <canvas ref={glRef} aria-hidden="true" style={{ opacity: 0 }}></canvas>
+        <canvas ref={graphRef} aria-hidden="true"></canvas>
         <div className="pf__tag pf__tag--tree" ref={treeTagRef} aria-hidden="true">
           <span className="pf__mark"></span><span className="pf__line"></span><span className="pf__label mono">Tree</span>
         </div>
         <div className="pf__tag pf__tag--row" ref={rowTagRef} aria-hidden="true">
           <span className="pf__mark"></span><span className="pf__line"></span><span className="pf__label mono">Row</span>
+        </div>
+        <div className="pf__tag pf__tag--orch" ref={orchTagRef} aria-hidden="true">
+          <span className="pf__mark"></span><span className="pf__line"></span><span className="pf__label mono">Orchard</span>
         </div>
         <span className="pf__chip pf__chip--photo mono" ref={chipPhotoRef} aria-hidden="true">Photograph</span>
         <span className="pf__chip pf__chip--model mono" ref={chipModelRef} aria-hidden="true">3D model</span>
